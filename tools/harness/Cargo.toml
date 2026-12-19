@@ -1,0 +1,37 @@
+[package]
+name = "axvora-harness"
+default-run = "axvora-harness"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+description = "Dependency-aware, evidence-based engineering harness for AXVORA."
+
+[features]
+default = []
+ollama = ["dep:ureq"]
+unsloth = ["dep:ureq"]
+mcp = []
+acp = []
+mcp-http = ["mcp", "dep:ureq"]
+sandbox-landlock = ["dep:landlock"]
+
+[dependencies]
+jiff.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+toml.workspace = true
+ureq = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = { version = "0.4.8", optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

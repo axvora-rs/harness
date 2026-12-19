@@ -1,0 +1,27 @@
+{
+  "protocolVersion": "2025-06-18",
+  "capabilities": {
+    "extensions": {
+      "io.modelcontextprotocol/skills": {
+        "directoryRead": true
+      },
+      "io.modelcontextprotocol/tasks": {}
+    },
+    "logging": {},
+    "prompts": {
+      "listChanged": true
+    },
+    "resources": {
+      "subscribe": true,
+      "listChanged": true
+    },
+    "tools": {
+      "listChanged": true
+    }
+  },
+  "serverInfo": {
+    "name": "rust-conformance-server",
+    "version": "0.1.0"
+  },
+  "instructions": "Rust MCP conformance test server"
+}

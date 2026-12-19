@@ -1,0 +1,384 @@
+{
+  "tools": [
+    {
+      "name": "test_simple_text",
+      "description": "Returns simple text content",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_image_content",
+      "description": "Returns image content",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_audio_content",
+      "description": "Returns audio content",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_embedded_resource",
+      "description": "Returns embedded resource content",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_multiple_content_types",
+      "description": "Returns multiple content types",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_tool_with_logging",
+      "description": "Sends logging notifications during execution",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_error_handling",
+      "description": "Always returns an error",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_tool_with_progress",
+      "description": "Reports progress notifications",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_sampling",
+      "description": "Requests LLM sampling from client",
+      "inputSchema": {
+        "properties": {
+          "prompt": {
+            "description": "The prompt to send",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_elicitation",
+      "description": "Requests user input from client",
+      "inputSchema": {
+        "properties": {
+          "message": {
+            "description": "The message to show",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_elicitation_sep1034_defaults",
+      "description": "Tests elicitation with default values (SEP-1034)",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_elicitation_sep1330_enums",
+      "description": "Tests enum schema improvements (SEP-1330)",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "json_schema_2020_12_tool",
+      "description": "Tool with JSON Schema 2020-12 features",
+      "inputSchema": {
+        "$defs": {
+          "address": {
+            "$anchor": "address",
+            "properties": {
+              "city": {
+                "type": "string"
+              },
+              "street": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "anyOf": [
+              {
+                "required": [
+                  "name"
+                ]
+              },
+              {
+                "required": [
+                  "address"
+                ]
+              }
+            ]
+          }
+        ],
+        "else": {
+          "required": [
+            "name"
+          ]
+        },
+        "if": {
+          "required": [
+            "address"
+          ]
+        },
+        "properties": {
+          "address": {
+            "$ref": "#/$defs/address"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "then": {
+          "properties": {
+            "address": {
+              "required": [
+                "street"
+              ]
+            }
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_reconnection",
+      "description": "Tests SSE reconnection behavior",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_custom_header",
+      "description": "Validates SEP-2243 custom parameter headers",
+      "inputSchema": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "x-mcp-header": "Value"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_trigger_tool_change",
+      "description": "Triggers a tools/list_changed notification on matching subscriptions",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_trigger_prompt_change",
+      "description": "Triggers a prompts/list_changed notification on matching subscriptions",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_missing_capability",
+      "description": "Requires the sampling client capability",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_streaming_elicitation",
+      "description": "Returns an input_required result containing an elicitation request",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_logging_tool",
+      "description": "Emits notifications/message only when logLevel is requested",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_input_required_result_elicitation",
+      "description": "Requires an elicitation input via InputRequiredResult (SEP-2322)",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_input_required_result_sampling",
+      "description": "Requires a sampling input via InputRequiredResult (SEP-2322)",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_input_required_result_list_roots",
+      "description": "Requires a roots/list input via InputRequiredResult (SEP-2322)",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_input_required_result_request_state",
+      "description": "Round-trips integrity-protected requestState (SEP-2322)",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_input_required_result_multiple_inputs",
+      "description": "Requires elicitation + sampling + roots inputs in one round (SEP-2322)",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_input_required_result_multi_round",
+      "description": "Drives multiple input_required rounds with evolving requestState (SEP-2322)",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_input_required_result_tampered_state",
+      "description": "Rejects tampered requestState with a JSON-RPC error (SEP-2322)",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_input_required_result_capabilities",
+      "description": "Only requests inputs for declared client capabilities (SEP-2322)",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "greet",
+      "description": "Sync-only greeting fixture (SEP-2663)",
+      "inputSchema": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "slow_compute",
+      "description": "Task-supporting fixture: sleeps `seconds` then returns a result (SEP-2663)",
+      "inputSchema": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "failing_job",
+      "description": "Task-supporting fixture (task support: required): returns a tool execution error (SEP-2663)",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "protocol_error_job",
+      "description": "Task-supporting fixture: fails with a protocol-level error (SEP-2663)",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "confirm_delete",
+      "description": "Task-supporting fixture: parks on a single elicitation inputRequest (SEP-2663)",
+      "inputSchema": {
+        "properties": {
+          "filename": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "multi_input",
+      "description": "Task-supporting fixture: parks on two parallel elicitation inputRequests (SEP-2663)",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_tool_with_task",
+      "description": "MRTR round 1 gathers user_name, round 2 escalates to a task (SEP-2663 composition)",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    }
+  ]
+}
