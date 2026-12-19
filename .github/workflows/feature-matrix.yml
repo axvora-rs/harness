@@ -1,0 +1,38 @@
+name: Feature matrix
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  features:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        features: [none, ollama, unsloth, combined, all]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install MSRV and Clippy
+        run: rustup toolchain install 1.94.0 --profile minimal --component clippy
+      - name: Validate feature configuration
+        shell: bash
+        run: |
+          case "${{ matrix.features }}" in
+            none) args=(--no-default-features) ;;
+            ollama) args=(--no-default-features --features ollama) ;;
+            unsloth) args=(--no-default-features --features unsloth) ;;
+            combined) args=(--no-default-features --features "ollama,unsloth") ;;
+            all) args=(--all-features) ;;
+          esac
+          cargo +1.94.0 check --locked --workspace "${args[@]}"
+          cargo +1.94.0 test --locked --workspace "${args[@]}"
+          cargo +1.94.0 clippy --locked --workspace --all-targets "${args[@]}" -- -D warnings
+          cargo +1.94.0 doc --locked --workspace --no-deps "${args[@]}"
