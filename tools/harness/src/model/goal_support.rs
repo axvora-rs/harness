@@ -255,10 +255,62 @@ pub struct GoalPromptRecord {
     pub fingerprint: String,
     #[serde(default)]
     pub skills: Vec<String>,
+    /// Versioned routing evidence. Absent in records written before routing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing: Option<RoutingEvidence>,
     pub valid: bool,
     pub text_sha256: String,
     pub text_chars: usize,
     pub generated_at: String,
+}
+
+fn routing_schema() -> u32 {
+    1
+}
+
+/// Minimal, bounded routing provenance persisted with a prompt record.
+///
+/// It contains identities, reason codes, and revisions only: no prompt text,
+/// tool schemas, credentials, or model output.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct RoutingEvidence {
+    #[serde(default = "routing_schema")]
+    pub schema: u32,
+    #[serde(default)]
+    pub stage: String,
+    #[serde(default)]
+    pub catalog_revision: String,
+    #[serde(default)]
+    pub policy_revision: String,
+    #[serde(default)]
+    pub short_circuited: bool,
+    #[serde(default)]
+    pub selected: Vec<String>,
+    #[serde(default)]
+    pub rejected: Vec<String>,
+    #[serde(default)]
+    pub reasons: Vec<String>,
+    #[serde(default)]
+    pub budget_tokens: usize,
+    #[serde(default)]
+    pub estimated_tokens: usize,
+}
+
+impl Default for RoutingEvidence {
+    fn default() -> Self {
+        Self {
+            schema: routing_schema(),
+            stage: String::new(),
+            catalog_revision: String::new(),
+            policy_revision: String::new(),
+            short_circuited: false,
+            selected: Vec::new(),
+            rejected: Vec::new(),
+            reasons: Vec::new(),
+            budget_tokens: 0,
+            estimated_tokens: 0,
+        }
+    }
 }
 
 /// Deterministic completion claim. Advisory review never sets this.

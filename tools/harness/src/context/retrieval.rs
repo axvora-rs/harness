@@ -93,7 +93,7 @@ fn graph_label<'a>(file_type: &str, label: &'a str) -> (&'a str, bool) {
     (label, false)
 }
 
-fn score(rank: usize, weight: f64) -> f64 {
+pub(crate) fn score(rank: usize, weight: f64) -> f64 {
     weight / (RRF_K + (rank + 1) as f64)
 }
 

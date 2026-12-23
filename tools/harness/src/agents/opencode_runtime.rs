@@ -13,7 +13,7 @@ use crate::{
     model::RuntimeSettings,
     opencode::{
         self, OpenCodeConfig, OpenCodeDataPolicy, OpenCodeError, OpenCodeProcess, OpenCodeResult,
-        OpenCodeRunner, SessionAction,
+        OpenCodeRunner, SessionAction, TaskScope,
     },
 };
 
@@ -112,6 +112,12 @@ impl OpenCodeRuntime {
         let config = match external_provider {
             Some(provider) => config.with_external_provider(provider),
             None => config,
+        };
+        // Every runtime execution is task-scoped: capabilities not selected
+        // for this task are denied even when a global configuration exists.
+        let config = match request.scope.clone() {
+            Some(scope) => config.with_scope(scope),
+            None => config.with_scope(TaskScope::new()),
         };
         OpenCodeRunner::new(config)
             .map_err(|error| RuntimeError::adapter("opencode configuration", error))

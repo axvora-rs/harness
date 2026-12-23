@@ -67,6 +67,9 @@ pub struct ExecutionRequest {
     pub timeout: Duration,
     pub max_output_bytes: usize,
     pub data_classification: DataClassification,
+    /// Adapter-specific task scope produced by adaptive routing. `None` means
+    /// the adapter's deny-by-default minimal surface.
+    pub scope: Option<crate::opencode::TaskScope>,
 }
 
 /// Workspace boundary selected for an execution.

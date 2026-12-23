@@ -12,11 +12,11 @@ use super::config::{
     validate_session,
 };
 use super::discovery::resolve_executable;
-use super::environment::{
-    configure_external_environment, configure_local_environment, remove_config_directory,
-};
+use super::environment::{HostEnvironment, configure_environment};
 use super::error::OpenCodeError;
 use super::process::OpenCodeProcess;
+use super::scope::ScopeExposure;
+use super::state::remove_config_directory;
 use super::{
     MAX_OUTPUT_BYTES, MAX_PROMPT_BYTES, MAX_TIMEOUT, OpenCodeAvailability, OpenCodeBackendMetadata,
     OpenCodeCapability, OpenCodeCost, OpenCodePrivacy,
@@ -88,6 +88,9 @@ impl OpenCodeRunner {
             return Err(OpenCodeError::InvalidConfig);
         }
         validate_session(&config.session)?;
+        if let Some(scope) = &config.scope {
+            scope.validate()?;
+        }
         if config.worktree && config.session != SessionAction::New {
             return Err(OpenCodeError::InvalidConfig);
         }
@@ -152,6 +155,14 @@ impl OpenCodeRunner {
             .collect()
     }
 
+    /// What this run's generated configuration exposes.
+    ///
+    /// `runtime_verified` is false: this reports the generated document, not
+    /// what a live OpenCode process actually loaded.
+    pub fn exposure(&self) -> ScopeExposure {
+        self.config.scope().exposure()
+    }
+
     /// Start a supervised `opencode run --format json --standalone` process.
     ///
     /// Dropping the returned handle requests process-group termination and reaps
@@ -170,13 +181,11 @@ impl OpenCodeRunner {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let config_directory = match self.config.data_policy {
-            Some(OpenCodeDataPolicy::ExternalAuthorized) => {
-                configure_external_environment(&mut command);
-                None
-            }
-            _ => Some(configure_local_environment(&mut command, &self.config)?),
-        };
+        let config_directory = Some(configure_environment(
+            &mut command,
+            &self.config,
+            &HostEnvironment::capture(),
+        )?);
         configure_process_group(&mut command);
         command.args(command_arguments(&self.config, prompt));
         let mut child = match command.spawn() {

@@ -291,6 +291,7 @@ const PUBLIC_MODULES: &[&str] = &[
     "plugin_stdio",
     "recipe",
     "review",
+    "routing",
     "sandbox",
     "spec",
     "store",

@@ -14,6 +14,7 @@ pub enum DecisionError {
     Transport,
     HttpStatus(u16),
     InvalidResponse,
+    InvalidPolicy,
     UnsupportedCapability(&'static str),
 }
 
@@ -30,6 +31,7 @@ impl DecisionError {
             Self::Transport => "decision.transport",
             Self::HttpStatus(_) => "decision.http_status",
             Self::InvalidResponse => "decision.invalid_response",
+            Self::InvalidPolicy => "decision.invalid_policy",
             Self::UnsupportedCapability(_) => "decision.unsupported_capability",
         }
     }
@@ -49,6 +51,7 @@ impl fmt::Display for DecisionError {
             Self::Transport => "Ollama System One transport failed",
             Self::HttpStatus(_) => "Ollama System One returned an HTTP error",
             Self::InvalidResponse => "invalid System One response",
+            Self::InvalidPolicy => "invalid decision policy thresholds",
             Self::UnsupportedCapability(capability) => {
                 return write!(
                     formatter,

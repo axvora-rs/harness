@@ -15,7 +15,6 @@ use axvora_harness::decision::{
     SystemOneQuestion, SystemOneRequest, SystemOneResponse,
 };
 use serde_json::json;
-
 fn request() -> SystemOneRequest {
     SystemOneRequest {
         model: "laya:421m-typed-decisions-mlx-fp16".to_owned(),
@@ -313,7 +312,46 @@ fn unsloth_decision_uses_validated_chat_output_with_shared_alias() {
     assert_eq!(response.answers.len(), 3);
 }
 
+#[test]
+fn ollama_decision_client_maps_http_and_malformed_errors() {
+    let (endpoint, _request_rx) = mock_server("{}", 500);
+    let client = OllamaDecisionClient::new(OllamaDecisionConfig::default().with_endpoint(endpoint))
+        .expect("valid client config");
+    assert_eq!(
+        client.decide(&request()),
+        Err(DecisionError::HttpStatus(500))
+    );
+
+    let (endpoint, _request_rx) = mock_server("not json", 200);
+    let client = OllamaDecisionClient::new(OllamaDecisionConfig::default().with_endpoint(endpoint))
+        .expect("valid client config");
+    assert_eq!(
+        client.decide(&request()),
+        Err(DecisionError::InvalidResponse)
+    );
+}
+
+#[test]
+fn ollama_decision_client_times_out() {
+    let (endpoint, _request_rx) = mock_server_delayed("{}", 200, Duration::from_millis(300));
+    let client = OllamaDecisionClient::new(
+        OllamaDecisionConfig::default()
+            .with_endpoint(endpoint)
+            .with_timeout(Duration::from_millis(50)),
+    )
+    .expect("valid client config");
+    assert_eq!(client.decide(&request()), Err(DecisionError::Transport));
+}
+
 fn mock_server(response_body: &'static str, status: u16) -> (String, mpsc::Receiver<String>) {
+    mock_server_delayed(response_body, status, Duration::ZERO)
+}
+
+fn mock_server_delayed(
+    response_body: &'static str,
+    status: u16,
+    delay: Duration,
+) -> (String, mpsc::Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock server");
     let address = listener.local_addr().expect("mock server address");
     let (request_tx, request_rx) = mpsc::channel();
@@ -348,14 +386,15 @@ fn mock_server(response_body: &'static str, status: u16) -> (String, mpsc::Recei
         }
         let request_text = String::from_utf8_lossy(&request_bytes).into_owned();
         let _ = request_tx.send(request_text);
+        thread::sleep(delay);
         let status_text = if status == 200 { "OK" } else { "Error" };
         let body = if status == 200 { response_body } else { "{}" };
-        write!(
+        // The client may have timed out and closed the connection already.
+        let _ = write!(
             stream,
             "HTTP/1.1 {status} {status_text}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
-        )
-        .expect("write response");
+        );
     });
     (format!("http://{address}"), request_rx)
 }

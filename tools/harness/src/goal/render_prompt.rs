@@ -5,6 +5,7 @@ use crate::error::{HarnessError, Result};
 use crate::model::{Gate, GatesFile, Goal, RequirementsFile, Task};
 
 use super::SelectedSkill;
+use super::context_brief::ContextBrief;
 use super::prompt;
 use super::review::SessionReview;
 
@@ -60,6 +61,7 @@ pub(super) fn render(
     gates: &GatesFile,
     session: &str,
     fingerprint: &str,
+    brief: Option<&ContextBrief>,
 ) -> Result<String> {
     let mut text = String::new();
     text.push_str(&format!(
@@ -148,6 +150,10 @@ pub(super) fn render(
                 }
             ));
         }
+    }
+
+    if let Some(brief) = brief {
+        text.push_str(&brief.render());
     }
 
     text.push_str("\n## Selected skills\n");

@@ -5,7 +5,8 @@
 //!
 //! Layout: this module holds the client; `config` holds provider settings,
 //! `wire` the request/response contract, `validate` the cross-type answer
-//! checks, and `error` the safe error classes.
+//! checks, `policy` the acceptance thresholds, `route` the deterministic-first
+//! resolution order, and `error` the safe error classes.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -15,13 +16,35 @@ use serde_json::json;
 
 use crate::endpoint::is_loopback_http_endpoint;
 
+mod cache;
 mod config;
+mod consumers;
 mod error;
+mod policy;
+mod route;
 mod validate;
 mod wire;
 
+pub use cache::{
+    DEFAULT_MAX_AGE_SECS, DecisionCacheKey, DecisionCacheRecord, DecisionCacheStore,
+    MemoryCacheStore, VerifiedCache, now_unix_secs,
+};
 pub use config::{ConfidenceProvenance, DecisionBackend, DecisionConfig, OllamaDecisionConfig};
+pub use consumers::{
+    ContextCandidate, LearningCandidate, LearningSignals, MAX_ADVISORY_CANDIDATES,
+    MAX_ADVISORY_TEXT_BYTES, MAX_CANDIDATE_TEXT_BYTES, SkillCandidate, advisory_scores,
+    context_relevance_request, learning_evaluation_request, learning_signals,
+    skill_applicability_request,
+};
 pub use error::DecisionError;
+pub use policy::{
+    DecisionDisposition, DecisionOutcome, DecisionPolicy, QuestionPolicy, UncertaintyAction,
+    UncertaintyReason,
+};
+pub use route::{
+    DecisionCache, DecisionResolution, DecisionRouter, DecisionSource, DeterministicRules,
+    ResolvedDecision,
+};
 pub use wire::{
     NoulCriteria, SystemOneAnswer, SystemOneQuestion, SystemOneRequest, SystemOneResponse,
     SystemOneUsage,

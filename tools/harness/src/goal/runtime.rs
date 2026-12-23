@@ -50,38 +50,81 @@ pub fn usage_basis(usage: &Usage) -> (UsageBasis, u64, u64) {
     }
 }
 
+/// True only when the runtime error proves no process could have executed.
+///
+/// Routing, authorization, configuration, and discovery failures happen before
+/// process creation. Adapter, timeout, cancellation, IO, and lock errors are
+/// ambiguous and must keep conservative unknown accounting.
+pub fn is_conclusive_pre_execution(error: &HarnessError) -> bool {
+    use crate::agents::runtime::RuntimeError;
+    match error {
+        HarnessError::Config(_)
+        | HarnessError::Usage(_)
+        | HarnessError::Blocked(_)
+        | HarnessError::Refused(_) => true,
+        HarnessError::Agent(runtime) => matches!(
+            runtime,
+            RuntimeError::UnsupportedRuntimeKind(_)
+                | RuntimeError::UnsupportedProvider(_)
+                | RuntimeError::UnauthorizedProvider(_)
+                | RuntimeError::DataClassificationDenied { .. }
+                | RuntimeError::UnsupportedCapability(_)
+                | RuntimeError::DiscoveryUnsupported(_)
+                | RuntimeError::DiscoveryFailed(_)
+                | RuntimeError::HealthUnavailable(_)
+                | RuntimeError::InvalidConfiguration(_)
+                | RuntimeError::InvalidRequest(_)
+        ),
+        _ => false,
+    }
+}
+
 /// Execute one ready task through the existing runtime and settle the ledger.
 ///
 /// A runtime error is not assumed to be free: the attempt is interrupted and
 /// its hold is settled as unknown usage.
 pub fn run(h: &Harness, id: &str, request: RunRequest) -> Result<RunOutcome> {
     let ticket = execute::begin(h, id, request.tokens, request.calls)?;
+    let scope = task_scope_from_prompt(&ticket.prompt)?;
     let options = RunOptions {
         agent: request.agent,
         task: None,
         prompt: Some(ticket.prompt.text.clone()),
         timeout: request.timeout_secs.map(Duration::from_secs),
+        scope: Some(scope),
         ..RunOptions::default()
     };
     let report = match execution::run(h, options) {
         Ok(report) => report,
         Err(error) => {
-            let _ = execute::finish(
-                h,
-                id,
-                FinishRequest {
-                    execution: ticket.id,
-                    outcome: Outcome::Interrupted,
-                    basis: UsageBasis::Unknown,
-                    input_tokens: 0,
-                    cached_input_tokens: 0,
-                    output_tokens: 0,
-                    model_calls: 1,
-                    attempts: 1,
-                    duration_ms: 0,
-                    note: Some(format!("runtime error: {error}")),
-                },
-            );
+            if is_conclusive_pre_execution(&error) {
+                // No process could have run: release the hold instead of
+                // charging unknown usage.
+                let _ = super::recovery::abort(
+                    h,
+                    id,
+                    &ticket.id,
+                    &format!("runtime refused before execution: {error}"),
+                );
+            } else {
+                // A process may have run: never assume zero consumption.
+                let _ = execute::finish(
+                    h,
+                    id,
+                    FinishRequest {
+                        execution: ticket.id,
+                        outcome: Outcome::Interrupted,
+                        basis: UsageBasis::Unknown,
+                        input_tokens: 0,
+                        cached_input_tokens: 0,
+                        output_tokens: 0,
+                        model_calls: 1,
+                        attempts: 1,
+                        duration_ms: 0,
+                        note: Some(format!("runtime error: {error}")),
+                    },
+                );
+            }
             return Err(error);
         }
     };
@@ -147,9 +190,78 @@ pub fn require_runtime(h: &Harness, agent: Option<&str>) -> Result<()> {
     Ok(())
 }
 
+/// Revalidate the routed task scope immediately before execution.
+///
+/// The scope was assembled once by the capability router and carried with the
+/// validated prompt. Revalidating here catches a stale or tampered selection;
+/// a failed route is never replaced by an empty default.
+fn task_scope_from_prompt(
+    prompt: &crate::goal::ContinuationPrompt,
+) -> Result<crate::opencode::TaskScope> {
+    let scope = prompt.scope.clone();
+    scope
+        .validate()
+        .map_err(|error| HarnessError::Config(format!("invalid routed task scope: {error}")))?;
+    Ok(scope)
+}
+
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::expect_used)]
+
     use super::*;
+
+    #[test]
+    fn routed_prompt_becomes_a_bounded_task_scope() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let skill_dir = temp.path().join(".agents/skills/tenancy");
+        std::fs::create_dir_all(&skill_dir).expect("skill dir");
+        let prompt = crate::goal::ContinuationPrompt {
+            id: "P-1".to_owned(),
+            goal: "G-1".to_owned(),
+            goal_revision: 0,
+            session: "S-1".to_owned(),
+            task: None,
+            skills: vec![crate::goal::SelectedSkill {
+                name: "tenancy".to_owned(),
+                source: "project:.agents/skills/tenancy".to_owned(),
+                activation: vec!["tenancy".to_owned()],
+            }],
+            routing: crate::model::RoutingEvidence::default(),
+            scope: crate::opencode::TaskScope::new().with_skill("tenancy", &skill_dir),
+            context_fingerprint: "f".to_owned(),
+            generated_at: "t".to_owned(),
+            text: "prompt".to_owned(),
+            validation: crate::goal::PromptValidation::default(),
+        };
+        let scope = task_scope_from_prompt(&prompt).expect("scope");
+        let exposure = scope.exposure();
+        assert_eq!(exposure.skills, ["tenancy"]);
+        assert!(!exposure.runtime_verified);
+    }
+
+    #[test]
+    fn pre_execution_classification_is_conservative() {
+        use crate::agents::runtime::RuntimeError;
+        assert!(is_conclusive_pre_execution(&HarnessError::Config(
+            "x".to_owned()
+        )));
+        assert!(is_conclusive_pre_execution(&HarnessError::Blocked(
+            "x".to_owned()
+        )));
+        assert!(is_conclusive_pre_execution(&HarnessError::Agent(
+            RuntimeError::UnauthorizedProvider("p".to_owned())
+        )));
+        assert!(!is_conclusive_pre_execution(&HarnessError::Agent(
+            RuntimeError::TimedOut
+        )));
+        assert!(!is_conclusive_pre_execution(&HarnessError::Agent(
+            RuntimeError::Cancelled
+        )));
+        assert!(!is_conclusive_pre_execution(&HarnessError::Io(
+            std::io::Error::other("x")
+        )));
+    }
 
     #[test]
     fn reported_usage_is_measured_and_unknown_stays_unknown() {

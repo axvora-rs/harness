@@ -310,11 +310,23 @@ impl CollaborationState {
 
     /// Drop expired records and then the oldest messages until bounded.
     pub fn prune(&mut self, max_records: usize, cutoff: &str) -> u32 {
+        // Only acknowledged messages may ever be dropped. Unacknowledged mail
+        // is durable: callers apply backpressure instead of losing it.
+        let acked: BTreeSet<String> = self
+            .records
+            .iter()
+            .filter_map(|record| match record {
+                MailboxRecord::Ack { id, .. } => Some(id.clone()),
+                _ => None,
+            })
+            .collect();
         let expired: BTreeSet<String> = self
             .records
             .iter()
             .filter_map(|record| match record {
-                MailboxRecord::Message { message } if message.created_at.as_str() < cutoff => {
+                MailboxRecord::Message { message }
+                    if message.created_at.as_str() < cutoff && acked.contains(&message.id) =>
+                {
                     Some(message.id.clone())
                 }
                 _ => None,
@@ -327,7 +339,9 @@ impl CollaborationState {
         });
         while self.records.len() > max_records {
             let Some(oldest) = self.records.iter().find_map(|record| match record {
-                MailboxRecord::Message { message } => Some(message.id.clone()),
+                MailboxRecord::Message { message } if acked.contains(&message.id) => {
+                    Some(message.id.clone())
+                }
                 _ => None,
             }) else {
                 break;

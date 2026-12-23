@@ -281,6 +281,64 @@ fn corrupted_or_truncated_index_is_rejected() {
 }
 
 #[test]
+fn malformed_headers_are_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir
+        .path()
+        .join(axvora_harness::context::embedding::EMBEDDING_INDEX_PATH);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+
+    let mut absurd = b"AXEMB001".to_vec();
+    absurd.extend(u32::MAX.to_le_bytes());
+    fs::write(&path, &absurd).unwrap();
+    assert!(
+        EmbeddingIndex::load(dir.path()).is_err(),
+        "absurd header length"
+    );
+
+    let sources = fixture_sources();
+    let index = build_embedding_index(&FakeEmbedder { dims: 3 }, "fake", &sources).unwrap();
+    index.save(dir.path()).unwrap();
+    let bytes = fs::read(&path).unwrap();
+    let patched = String::from_utf8_lossy(&bytes).replacen("\"schema\":1", "\"schema\":9", 1);
+    fs::write(&path, patched.as_bytes()).unwrap();
+    assert!(
+        EmbeddingIndex::load(dir.path()).is_err(),
+        "unsupported schema"
+    );
+}
+
+#[test]
+fn chunking_change_reembeds_only_affected_entries() {
+    let counter = CountingEmbedder {
+        dims: 3,
+        inputs: Cell::new(0),
+    };
+    let before = vec![
+        source("a.rs", "A", 1, "abcdefghij"),
+        source("a.rs", "B", 2, "klmnop"),
+    ];
+    let first = update_index(&counter, "fake", &before, None).unwrap();
+    let after = vec![
+        source("a.rs", "A", 1, "abcdefg"),
+        source("a.rs", "B", 2, "klmnop"),
+    ];
+    let second = update_index(&counter, "fake", &after, Some(&first.index)).unwrap();
+    assert_eq!((second.reused, second.embedded, second.removed), (1, 1, 0));
+}
+
+#[test]
+fn indexes_are_scoped_to_their_root() {
+    let first = tempfile::tempdir().unwrap();
+    let second = tempfile::tempdir().unwrap();
+    let index =
+        build_embedding_index(&FakeEmbedder { dims: 2 }, "fake", &fixture_sources()).unwrap();
+    index.save(first.path()).unwrap();
+    assert!(EmbeddingIndex::load(first.path()).unwrap().is_some());
+    assert!(EmbeddingIndex::load(second.path()).unwrap().is_none());
+}
+
+#[test]
 fn legacy_json_index_is_migrated() {
     let dir = tempfile::tempdir().unwrap();
     let legacy = serde_json::json!({

@@ -7,6 +7,7 @@ use std::io;
 pub enum OpenCodeError {
     CloudModelNotAllowed,
     InvalidConfig,
+    MissingCapabilitySource(String),
     InvalidSession,
     InvalidPrompt,
     ProjectRoot(io::Error),
@@ -39,6 +40,12 @@ impl std::fmt::Display for OpenCodeError {
                 formatter.write_str("Ollama Cloud models are not allowed by local-only policy")
             }
             Self::InvalidConfig => formatter.write_str("invalid OpenCode runner configuration"),
+            Self::MissingCapabilitySource(source) => {
+                write!(
+                    formatter,
+                    "no concrete definition for routed capability {source}"
+                )
+            }
             Self::InvalidSession => formatter.write_str("invalid OpenCode session identifier"),
             Self::InvalidPrompt => formatter.write_str("prompt is empty or exceeds its byte limit"),
             Self::ProjectRoot(_) => formatter.write_str("OpenCode project root is unavailable"),

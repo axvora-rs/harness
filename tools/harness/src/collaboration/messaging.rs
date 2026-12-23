@@ -105,6 +105,11 @@ pub fn send(
             }),
         });
         state.prune(max_records, &cutoff);
+        if state.records.len() > max_records {
+            return Err(HarnessError::Budget(format!(
+                "collaboration mailbox is full ({max_records} records) of unacknowledged messages; acknowledge mail before sending more"
+            )));
+        }
         state.updated_at = now;
         Ok(id)
     })

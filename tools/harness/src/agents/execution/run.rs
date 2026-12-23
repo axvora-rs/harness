@@ -47,6 +47,8 @@ pub struct RunOptions {
     pub timeout: Option<Duration>,
     pub context_profile: Option<String>,
     pub dry_run: bool,
+    /// Task-scoped capability surface from adaptive routing.
+    pub scope: Option<crate::opencode::TaskScope>,
 }
 
 /// Report returned to the CLI. `output` is untrusted agent text.
@@ -194,6 +196,7 @@ pub fn run(h: &Harness, options: RunOptions) -> Result<RunReport> {
         timeout,
         max_output_bytes: runtime.settings.max_output_bytes,
         data_classification,
+        scope: options.scope.clone(),
     };
     let plan = adapter.plan(&request).map_err(runtime_to_harness)?;
     if options.dry_run {

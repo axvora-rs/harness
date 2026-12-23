@@ -111,6 +111,21 @@ pub struct GoalConfig {
     pub max_usage_entries: usize,
     #[serde(default)]
     pub continuation_authority: ContinuationAuthority,
+    /// MCP inventory document (`{"servers": [...]}`) used for task capability
+    /// routing. When unset, `.harness/mcp-inventory.json` is used if present.
+    #[serde(default)]
+    pub mcp_inventory: Option<String>,
+    /// Authorized MCP resource patterns (`kind:name` or `kind:*`). Empty means
+    /// deny all MCP activation; the routing layer is deny-by-default.
+    #[serde(default)]
+    pub mcp_allow: Vec<String>,
+    /// Upper bound on MCP tools selected for one task.
+    #[serde(default = "default_max_mcp_tools")]
+    pub max_mcp_tools: usize,
+}
+
+fn default_max_mcp_tools() -> usize {
+    8
 }
 
 fn default_goal_lease_secs() -> u64 {
@@ -143,6 +158,9 @@ impl Default for GoalConfig {
             max_checkpoints: default_max_checkpoints(),
             max_usage_entries: default_max_usage_entries(),
             continuation_authority: ContinuationAuthority::default(),
+            mcp_inventory: None,
+            mcp_allow: Vec::new(),
+            max_mcp_tools: default_max_mcp_tools(),
         }
     }
 }

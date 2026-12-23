@@ -22,6 +22,8 @@ pub(super) fn status(h: &Harness, json: bool) -> Result<()> {
             "verified_requirements": report.verified,
             "active_requirements": report.active,
             "completed_this_session": report.completed_this_session,
+            "goals": report.goal_counts,
+            "open_goal_blockers": report.open_goal_blockers,
         }))
     } else {
         println!("AXVORA harness status");
@@ -42,12 +44,16 @@ pub(super) fn status(h: &Harness, json: bool) -> Result<()> {
             report.verified, report.active, report.coverage_percent
         );
         println!("  open blockers: {}", report.open_blockers);
+        println!("  open goal blockers: {}", report.open_goal_blockers);
         println!(
             "  completed this session: {}",
             report.completed_this_session
         );
         for (status, count) in report.task_counts {
             println!("  tasks {status}: {count}");
+        }
+        for (status, count) in report.goal_counts {
+            println!("  goals {status}: {count}");
         }
         Ok(())
     }

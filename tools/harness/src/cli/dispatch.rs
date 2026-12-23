@@ -4,7 +4,8 @@ use crate::error::Result;
 use crate::store::Harness;
 
 use super::{
-    Command, collab, context, eco, goal, learn, lifecycle, recipe, records, session, spec, topology,
+    Command, collab, context, eco, goal, learn, lifecycle, recipe, records, route, session, spec,
+    topology,
 };
 
 pub(super) fn dispatch(h: &Harness, command: Command, json: bool) -> Result<()> {
@@ -52,5 +53,6 @@ pub(super) fn dispatch(h: &Harness, command: Command, json: bool) -> Result<()> 
         Command::Agent { command } => super::agent::agent_command(h, command, json),
         Command::Topology { command } => topology::topology_command(h, command, json),
         Command::Recipe { command } => recipe::recipe_command(h, command, json),
+        Command::Route { command } => route::route_command(h, command, json),
     }
 }

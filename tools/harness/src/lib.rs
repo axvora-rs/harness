@@ -39,6 +39,7 @@ pub mod plugin_policy;
 pub mod plugin_stdio;
 pub mod recipe;
 pub mod review;
+pub mod routing;
 pub mod sandbox;
 pub mod spec;
 pub mod store;
