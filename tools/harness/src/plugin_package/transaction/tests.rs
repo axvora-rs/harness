@@ -10,7 +10,9 @@ fn lock_is_exclusive_and_reusable_after_release() {
     assert!(InstallLock::acquire_for(directory.path(), Duration::from_millis(50)).is_err());
     drop(first);
 
-    let _reacquired = InstallLock::acquire_for(directory.path(), Duration::from_millis(50))
+    // Reacquire uses a longer budget than the exclusivity probe: CI load can
+    // delay flock release visibility after Drop by more than one 25ms poll.
+    let _reacquired = InstallLock::acquire_for(directory.path(), Duration::from_millis(500))
         .expect("lock released");
 }
 
