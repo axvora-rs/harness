@@ -1,0 +1,25 @@
+schema = 1
+
+[[gates]]
+id = "fmt"
+tier = "fast"
+description = "Rust formatting"
+command = ["cargo", "fmt", "--all", "--", "--check"]
+level = "compile"
+scope = "component"
+
+[[gates]]
+id = "test"
+tier = "standard"
+description = "Reference journey tests"
+command = ["cargo", "test", "--quiet"]
+level = "integration"
+scope = "component"
+
+[[gates]]
+id = "clippy"
+tier = "standard"
+description = "Lints denied"
+command = ["cargo", "clippy", "--all-targets", "--", "-D", "warnings"]
+level = "unit"
+scope = "component"

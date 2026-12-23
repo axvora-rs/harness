@@ -1,0 +1,15 @@
+[package]
+name = "generated-tenant-guard"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+{{ capability.tenancy.crate }} = "={{ capability.tenancy.since }}"
+
+[lints]
+workspace = true
