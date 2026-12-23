@@ -13,7 +13,6 @@ pub enum BudgetCategory {
     TaskRequirements,
     ArchitecturePolicies,
     Skills,
-    Collaboration,
     SourceCode,
     RetrievedDocumentation,
     ToolDefinitions,
@@ -21,6 +20,7 @@ pub enum BudgetCategory {
     ConversationHistory,
     AgentMemory,
     ModelOutputReservation,
+    Collaboration,
 }
 
 impl BudgetCategory {

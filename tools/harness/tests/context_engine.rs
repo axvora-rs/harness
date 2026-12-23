@@ -109,6 +109,13 @@ fn test_context_config_and_profiles() {
 }
 
 #[test]
+fn budget_categories_preserve_existing_order() {
+    assert_eq!(BudgetCategory::SourceCode as usize, 4);
+    assert_eq!(BudgetCategory::ModelOutputReservation as usize, 10);
+    assert!(BudgetCategory::Collaboration > BudgetCategory::ModelOutputReservation);
+}
+
+#[test]
 fn test_budget_tracker_and_estimation() {
     let profile = ContextProfile {
         retrieval_tokens: 4000,

@@ -32,6 +32,7 @@ mod values;
 
 pub use args::*;
 pub use collab::CollabCommand;
+pub use context::ContextAction;
 pub use eco::EcoCommand;
 pub use goal::GoalCommand;
 pub use route::RouteCommand;
