@@ -72,7 +72,24 @@ reviewed lock.
 `ScopeExposure` reports what the generated document claims. It keeps
 `runtime_verified: false` unless a real runtime confirms it, and records known
 limits: MCP policy is server-scoped (tool names are inventory only) and native
-tool rules still need a runtime check. Read-only inspection (`debug config`,
+tool rules still need a runtime check.
+
+The installed OpenCode binary (v2.6.7 here) can resolve configuration without
+inference via `opencode debug config --standalone`.
+`opencode_effective_tests.rs::installed_opencode_loads_only_the_generated_task_scope`
+runs that command against a generated scope and verifies from OpenCode's own
+resolved configuration that:
+
+- the selected skill directory is loaded and an unselected sibling is not;
+- the selected MCP server is present;
+- an inherited global MCP server and plugin planted in the isolated `HOME` are
+  absent;
+- the mandatory instruction is materialized as a file the runtime loads.
+
+The test is `#[ignore]`d because it needs the installed binary
+(`cargo test -p axvora-harness --lib effective -- --ignored`). It proves
+configuration loading, not model-visible tool exposure during a session, so
+`runtime_verified` stays `false`. Read-only inspection (`debug config`,
 `debug paths`, `debug agents`) confirmed configuration precedence, path
 isolation, and agent exclusion; see
 [adaptive-routing-live-validation.md](adaptive-routing-live-validation.md).
@@ -83,8 +100,10 @@ isolation, and agent exclusion; see
 and local isolation, provider and policy boundaries, unselected
 MCP/skill/plugin exclusion, mandatory instruction preservation,
 precedence-relevant variables, concurrent configuration directories, stale-run
-recovery, no caller-directory mutation, scope bounds, route-to-scope reuse, and
-fail-closed missing sources. `tests/goal_routing_runtime.rs` drives the whole
+recovery (including retention of live run directories), no caller-directory
+mutation, scope bounds, route-to-scope reuse, and fail-closed missing sources.
+`opencode_effective_tests.rs` additionally verifies effective configuration
+loading with the installed binary. `tests/goal_routing_runtime.rs` drives the whole
 Goal path with a mock runtime and inspects the configuration the process
 actually received.
 
