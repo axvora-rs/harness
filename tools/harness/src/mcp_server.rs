@@ -306,14 +306,13 @@ mod tests {
 
     #[test]
     fn tool_catalog_is_bounded() {
-        let mut tools = crate::mcp::advertised_tools();
-        tools.extend(crate::mcp_harness_tools::tools());
+        let tools = crate::mcp_access::catalog();
         assert_eq!(
             tools.len(),
             30,
             "tool surface changed; audit it deliberately"
         );
-        let bytes = serde_json::to_vec(&tools).expect("catalog").len();
+        let bytes = serde_json::to_vec(tools).expect("catalog").len();
         assert!(
             bytes < 12 * 1024,
             "tool catalog is {bytes} bytes; keep schemas compact"

@@ -58,7 +58,7 @@ pub fn assemble_task_context(
 
     let requirements = h.requirements()?;
     let snapshot = h.snapshot()?;
-    let session = h.ensure_session(None)?;
+    let session = h.current_identity()?.map(|(id, _)| id).unwrap_or_default();
     let id = tasks::resolve_active(&snapshot, task_id, &session)?;
     let task = snapshot
         .tasks

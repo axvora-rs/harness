@@ -197,14 +197,18 @@ impl TaskScope {
             types::validate_path(&skill.directory)?;
         }
         for (name, server) in &fields.mcp_servers {
-            if !valid_segment(name) {
+            if !mcp_name(name)
+                || fields
+                    .mcp_servers
+                    .keys()
+                    .any(|other| other != name && other.starts_with(&format!("{name}_")))
+            {
                 return Err(OpenCodeError::InvalidConfig);
             }
             server.validate()?;
         }
         for (server, tools) in &fields.mcp_tools {
-            if !fields.mcp_servers.contains_key(server)
-                || tools.iter().any(|tool| !valid_segment(tool))
+            if !fields.mcp_servers.contains_key(server) || tools.iter().any(|tool| !mcp_name(tool))
             {
                 return Err(OpenCodeError::InvalidConfig);
             }
@@ -305,4 +309,11 @@ impl TaskScope {
     ) -> Result<String, OpenCodeError> {
         render::render(self, provider, instructions)
     }
+}
+
+fn mcp_name(name: &str) -> bool {
+    valid_segment(name)
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }

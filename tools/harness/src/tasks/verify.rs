@@ -104,7 +104,11 @@ pub fn verify(
     only: &[String],
     dry_run: bool,
 ) -> Result<VerifyReport> {
-    let session = h.ensure_session(None)?;
+    let session = if dry_run {
+        h.current_identity()?.map(|(id, _)| id).unwrap_or_default()
+    } else {
+        h.ensure_session(None)?
+    };
     let requirements = h.requirements()?;
     let gates_file = h.gates()?;
     let snapshot = h.snapshot()?;
