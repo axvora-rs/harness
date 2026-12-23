@@ -203,6 +203,20 @@ fn continuation_requires_lease_and_is_fenced_by_pause() {
 }
 
 #[test]
+fn stale_epoch_cannot_renew_or_release_a_reacquired_lease() {
+    let (_directory, h) = project();
+    let id = active_goal(&h, None);
+    let old = goal::acquire_lease(&h, &id).expect("first lease");
+    let current = goal::acquire_lease(&h, &id).expect("replacement lease");
+    assert!(current.epoch > old.epoch);
+    assert!(goal::renew_lease(&h, &id, old.epoch).is_err());
+    assert!(goal::release_lease(&h, &id, old.epoch).is_err());
+    goal::authorize_execution(&h, &id, current.epoch).expect("current lease");
+    goal::renew_lease(&h, &id, current.epoch).expect("renew");
+    goal::release_lease(&h, &id, current.epoch).expect("release");
+}
+
+#[test]
 fn waiting_on_unchanged_state_makes_no_model_calls() {
     let (_directory, h) = project();
     let id = active_goal(&h, None);

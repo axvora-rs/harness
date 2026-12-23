@@ -19,6 +19,7 @@ pub fn tools() -> Vec<Value> {
             "Acquire, renew, or release the goal continuation lease. Mutating and fenced by epoch.",
             json!({
                 "id": { "type": "string" },
+                "epoch": { "type": "integer", "minimum": 1 },
                 "action": { "type": "string", "enum": ["acquire", "renew", "release"], "default": "acquire" }
             }),
             &["id"],
@@ -80,6 +81,15 @@ fn open(root: &Path, agent: Option<&str>) -> Result<Harness> {
 fn goal_lease(root: &Path, agent: Option<&str>, arguments: &Value) -> Result<Value> {
     let h = open(root, agent)?;
     let id = required(arguments, "id")?;
+    let epoch = || {
+        arguments
+            .get("epoch")
+            .and_then(Value::as_u64)
+            .filter(|epoch| *epoch > 0)
+            .ok_or_else(|| {
+                HarnessError::Usage("epoch is required for renewal or release".to_owned())
+            })
+    };
     match arguments
         .get("action")
         .and_then(Value::as_str)
@@ -95,7 +105,7 @@ fn goal_lease(root: &Path, agent: Option<&str>, arguments: &Value) -> Result<Val
             }))
         }
         "renew" => {
-            let lease = crate::goal::renew_lease(&h, id)?;
+            let lease = crate::goal::renew_lease(&h, id, epoch()?)?;
             Ok(json!({
                 "action": "renew",
                 "session": lease.session,
@@ -104,7 +114,7 @@ fn goal_lease(root: &Path, agent: Option<&str>, arguments: &Value) -> Result<Val
             }))
         }
         "release" => {
-            crate::goal::release_lease(&h, id)?;
+            crate::goal::release_lease(&h, id, epoch()?)?;
             Ok(json!({ "action": "release", "goal": id }))
         }
         other => Err(HarnessError::Usage(format!(

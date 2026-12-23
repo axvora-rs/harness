@@ -80,14 +80,14 @@ pub fn begin(h: &Harness, id: &str, tokens: u64, calls: u64) -> Result<Execution
     let task = match decision.continuation {
         Continuation::Continue { task, .. } => task,
         other => {
-            abandon(h, id);
+            abandon(h, id, lease.epoch);
             return Err(HarnessError::Blocked(other.describe()));
         }
     };
     let prompt = match compose::compose_validated(h, id) {
         Ok(prompt) => prompt,
         Err(error) => {
-            abandon(h, id);
+            abandon(h, id, lease.epoch);
             return Err(error);
         }
     };
@@ -136,7 +136,7 @@ pub fn begin(h: &Harness, id: &str, tokens: u64, calls: u64) -> Result<Execution
         Ok(reservation) => reservation,
         Err(error) => {
             let _ = abandon_prepared(h, id, &execution_id, "budget reservation was refused");
-            abandon(h, id);
+            abandon(h, id, lease.epoch);
             return Err(error);
         }
     };
@@ -145,7 +145,7 @@ pub fn begin(h: &Harness, id: &str, tokens: u64, calls: u64) -> Result<Execution
         Ok(started) => started,
         Err(error) => {
             let _ = abandon_prepared(h, id, &execution_id, "task could not be started");
-            abandon(h, id);
+            abandon(h, id, lease.epoch);
             return Err(error);
         }
     };
@@ -172,10 +172,10 @@ pub fn begin(h: &Harness, id: &str, tokens: u64, calls: u64) -> Result<Execution
     })
 }
 
-fn abandon(h: &Harness, id: &str) {
+fn abandon(h: &Harness, id: &str, epoch: u64) {
     // Best effort: leaving a lease behind only delays other sessions until it
     // expires, while failing here would mask the real error.
-    let _ = coordination::release_lease(h, id);
+    let _ = coordination::release_lease(h, id, epoch);
 }
 
 fn abandon_prepared(h: &Harness, id: &str, execution_id: &str, note: &str) -> Result<()> {

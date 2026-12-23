@@ -164,6 +164,9 @@ pub enum GoalCommand {
         renew: bool,
         #[arg(long)]
         release: bool,
+        /// Required fencing epoch for renewal or release.
+        #[arg(long)]
+        epoch: Option<u64>,
     },
     /// Fence an execution attempt against the current lease epoch.
     Authorize {

@@ -212,12 +212,22 @@ pub(super) fn goal_command(h: &Harness, command: GoalCommand, json: bool) -> Res
             );
             Ok(())
         }
-        Lease { id, renew, release } => {
+        Lease {
+            id,
+            renew,
+            release,
+            epoch,
+        } => {
+            let fence = || {
+                epoch.ok_or_else(|| {
+                    HarnessError::Usage("--epoch is required for renewal or release".to_owned())
+                })
+            };
             if release {
-                goal::release_lease(h, &id)?;
+                goal::release_lease(h, &id, fence()?)?;
                 println!("released goal lease");
             } else if renew {
-                let lease = goal::renew_lease(h, &id)?;
+                let lease = goal::renew_lease(h, &id, fence()?)?;
                 println!("renewed epoch {} until {}", lease.epoch, lease.expires_at);
             } else {
                 let lease = goal::acquire_lease(h, &id)?;

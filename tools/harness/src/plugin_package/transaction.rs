@@ -6,9 +6,8 @@
 //! install reuses. Rollback refuses to overwrite changes made after install.
 
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -20,12 +19,9 @@ use super::paths;
 
 mod validation;
 
-/// Lock files older than this are considered abandoned after a crash.
-pub const STALE_LOCK_SECS: u64 = 300;
-
 /// Exclusive project-local installation lock, released on drop.
 pub struct InstallLock {
-    path: PathBuf,
+    _file: fs::File,
 }
 
 impl InstallLock {
@@ -34,29 +30,25 @@ impl InstallLock {
         Self::acquire_for(root, Duration::from_secs(5))
     }
 
-    /// Acquire, reclaiming a stale lock, or fail after `timeout`.
+    /// Acquire the OS lock or fail after `timeout`.
     pub fn acquire_for(root: &Path, timeout: Duration) -> Result<Self> {
         let path = paths::install_lock(root);
         paths::ensure_no_symlink(root, &path)?;
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
+        // Keep the inode in place: unlinking a lock file permits two owners.
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)?;
         let deadline = Instant::now() + timeout;
         loop {
-            match fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-            {
-                Ok(mut file) => {
-                    let _ = writeln!(file, "{} {}", std::process::id(), now_unix());
-                    return Ok(Self { path });
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                    if is_stale(&path) {
-                        let _ = fs::remove_file(&path);
-                        continue;
-                    }
+            match file.try_lock() {
+                Ok(()) => return Ok(Self { _file: file }),
+                Err(fs::TryLockError::WouldBlock) => {
                     if Instant::now() >= deadline {
                         return Err(HarnessError::Budget(format!(
                             "plugin installation lock is held: {}",
@@ -65,38 +57,9 @@ impl InstallLock {
                     }
                     std::thread::sleep(Duration::from_millis(25));
                 }
-                Err(error) => return Err(error.into()),
+                Err(fs::TryLockError::Error(error)) => return Err(error.into()),
             }
         }
-    }
-}
-
-impl Drop for InstallLock {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
-    }
-}
-
-fn now_unix() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0)
-}
-
-fn is_stale(path: &Path) -> bool {
-    let recorded = fs::read_to_string(path).ok().and_then(|text| {
-        text.split_whitespace()
-            .nth(1)
-            .and_then(|value| value.parse::<u64>().ok())
-    });
-    match recorded {
-        Some(timestamp) => now_unix().saturating_sub(timestamp) > STALE_LOCK_SECS,
-        None => fs::metadata(path)
-            .and_then(|metadata| metadata.modified())
-            .ok()
-            .and_then(|modified| modified.elapsed().ok())
-            .is_some_and(|age| age > Duration::from_secs(STALE_LOCK_SECS)),
     }
 }
 
@@ -333,17 +296,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lock_is_exclusive_and_reclaims_a_stale_owner() {
+    fn lock_is_exclusive_and_reusable_after_release() {
         let directory = tempfile::tempdir().expect("tempdir");
         let first = InstallLock::acquire_for(directory.path(), Duration::from_millis(50))
             .expect("first lock");
         assert!(InstallLock::acquire_for(directory.path(), Duration::from_millis(50)).is_err());
         drop(first);
 
-        let path = paths::install_lock(directory.path());
-        fs::write(&path, format!("1 {}", now_unix().saturating_sub(600))).expect("stale lock");
-        let _reclaimed = InstallLock::acquire_for(directory.path(), Duration::from_millis(50))
-            .expect("stale lock reclaimed");
+        let _reacquired = InstallLock::acquire_for(directory.path(), Duration::from_millis(50))
+            .expect("lock released");
     }
 
     #[test]
