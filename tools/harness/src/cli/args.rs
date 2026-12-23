@@ -7,10 +7,10 @@ use clap::{Parser, Subcommand};
 use super::GoalCommand;
 use super::context::{AppContextAction, ContextAction};
 use super::learn::LearnCommand;
+use super::plugin_args::AppPluginCommand;
 #[cfg(feature = "mcp")]
 pub use super::plugin_args::McpCommand;
 pub use super::plugin_args::{HookClientArg, HookEventArg, PluginClientArg, PluginCommand};
-use super::plugin_args::AppPluginCommand;
 use super::values::{BlockerArg, FailureArg, TierArg};
 use super::{CollabCommand, EcoCommand, RouteCommand};
 
@@ -134,7 +134,6 @@ pub enum Command {
         command: PluginCommand,
     },
 }
-
 
 /// Full harness CLI used by the binary (includes additive subcommands).
 #[derive(Subcommand, Debug)]

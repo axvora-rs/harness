@@ -20,7 +20,11 @@ use crate::{
 use super::{AgentEntry, AgentRegistry, ModelEntry, RuntimeEntry, descriptor_for};
 
 impl AgentRegistry {
-    pub(super) fn merge_runtimes(&mut self, config: &HarnessConfigFile, discovery: DiscoveryReport) {
+    pub(super) fn merge_runtimes(
+        &mut self,
+        config: &HarnessConfigFile,
+        discovery: DiscoveryReport,
+    ) {
         for inventory in discovery.runtimes {
             let configured = config.runtimes.get(inventory.id.as_str());
             let settings = configured.cloned().unwrap_or_default();

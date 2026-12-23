@@ -4,7 +4,8 @@ use std::path::Path;
 
 use crate::error::Result;
 use crate::model::{
-    BlockersFile, HarnessConfigFile, LessonsFile, SCHEMA, SkillLock, StateDocument, StateFile, TasksFile,
+    BlockersFile, HarnessConfigFile, LessonsFile, SCHEMA, SkillLock, StateDocument, StateFile,
+    TasksFile,
 };
 
 use super::time::now_rfc3339;

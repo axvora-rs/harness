@@ -1,6 +1,8 @@
 //! Cross-session collaboration: messaging, intents, leases, knowledge share,
 //! handoff release, and bounded mailboxes.
 
+mod support;
+
 use std::error::Error;
 
 use axvora_harness::collaboration::{coordination, knowledge, messaging};
@@ -123,9 +125,8 @@ fn intents_block_duplicate_work_and_handoff_releases_them() -> TestResult {
     );
     let intent = coordination::announce(&alpha, "document the customer API", None, None, false)?;
     alpha.write_handoff(&[])?;
-    let snapshot = beta.snapshot()?;
-    let released = snapshot
-        .state
+    let state = support::load_state_document(&beta);
+    let released = state
         .collaboration
         .intents
         .iter()
@@ -214,27 +215,19 @@ fn mailbox_records_stay_bounded() -> TestResult {
         send("overflow"),
         Err(axvora_harness::HarnessError::Budget(_))
     ));
-    let snapshot = alpha.snapshot()?;
-    assert!(snapshot.state.collaboration.records.len() <= 3);
+    let state = support::load_state_document(&alpha);
+    assert!(state.collaboration.records.len() <= 3);
     assert_eq!(
-        snapshot
-            .state
-            .collaboration
-            .pending_for(&beta_session, "beta")
-            .len(),
+        state.collaboration.pending_for(&beta_session, "beta").len(),
         3
     );
     // Acknowledging frees capacity; the acknowledged record is pruned.
     messaging::ack_messages(&beta, &ids[..1])?;
     send("after ack")?;
-    let snapshot = alpha.snapshot()?;
-    assert!(snapshot.state.collaboration.records.len() <= 3);
+    let state = support::load_state_document(&alpha);
+    assert!(state.collaboration.records.len() <= 3);
     assert_eq!(
-        snapshot
-            .state
-            .collaboration
-            .pending_for(&beta_session, "beta")
-            .len(),
+        state.collaboration.pending_for(&beta_session, "beta").len(),
         3
     );
     Ok(())

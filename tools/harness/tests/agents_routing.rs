@@ -12,7 +12,7 @@ use axvora_harness::{
 };
 
 fn registry(config: &str, discovery: axvora_harness::agents::DiscoveryReport) -> AgentRegistry {
-    AgentRegistry::from_parts(Path::new("."), support::config(config), discovery)
+    AgentRegistry::from_parts(Path::new("."), support::config_file(config), discovery)
 }
 
 fn has_reason(decision: &axvora_harness::agents::RouteDecision, code: RouteReasonCode) -> bool {

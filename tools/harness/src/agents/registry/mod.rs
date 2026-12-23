@@ -14,7 +14,9 @@ use serde::Serialize;
 
 use crate::{
     contracts::CapabilityManifest,
-    model::{AgentAdapterFile, HarnessConfigFile, ModelDefinition, RoutingConfig, WorkflowDefinition},
+    model::{
+        AgentAdapterFile, HarnessConfigFile, ModelDefinition, RoutingConfig, WorkflowDefinition,
+    },
     opencode,
 };
 

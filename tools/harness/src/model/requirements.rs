@@ -162,8 +162,7 @@ impl Requirement {
 
     /// Replace encoded capability tags while preserving other tags.
     pub fn set_capabilities(&mut self, capabilities: Vec<String>) {
-        self.tags
-            .retain(|tag| !tag.starts_with(Self::CAP_PREFIX));
+        self.tags.retain(|tag| !tag.starts_with(Self::CAP_PREFIX));
         self.tags.extend(
             capabilities
                 .into_iter()

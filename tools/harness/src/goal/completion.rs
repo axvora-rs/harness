@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use crate::error::{HarnessError, Result};
 use crate::evidence;
 use crate::model::{EvidenceRecord, EvidenceStatus, GatesFile, Goal, RequirementsFile, TaskStatus};
-use crate::store::{Harness, EngineSnapshot};
+use crate::store::{EngineSnapshot, Harness};
 
 /// Result for one acceptance criterion.
 #[derive(Clone, Debug)]

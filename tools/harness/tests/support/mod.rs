@@ -9,13 +9,47 @@ use std::{
 
 use axvora_harness::{
     agents::{AgentId, DiscoveryReport, ModelId, RuntimeHealth, RuntimeId, RuntimeInventory},
-    model::HarnessConfig,
+    model::{HarnessConfig, HarnessConfigFile, StateDocument},
     store::{self, Harness},
 };
 
-/// Parse a harness configuration fixture.
+/// Parse a harness configuration fixture into the public 0.2.0 shape.
 pub fn config(text: &str) -> HarnessConfig {
+    config_file(text).to_public()
+}
+
+/// Parse a full on-disk harness configuration fixture.
+pub fn config_file(text: &str) -> HarnessConfigFile {
     toml::from_str(text).unwrap_or_else(|error| panic!("valid config fixture: {error}"))
+}
+
+/// Load the full on-disk config for an opened harness.
+pub fn load_config_file(h: &Harness) -> HarnessConfigFile {
+    let text = fs::read_to_string(h.harness_dir().join("config.toml"))
+        .unwrap_or_else(|error| panic!("read config.toml: {error}"));
+    config_file(&text)
+}
+
+/// Load the full on-disk state document (includes collaboration/goals).
+pub fn load_state_document(h: &Harness) -> StateDocument {
+    let text = fs::read_to_string(h.harness_dir().join("state.json"))
+        .unwrap_or_else(|error| panic!("read state.json: {error}"));
+    serde_json::from_str(&text).unwrap_or_else(|error| panic!("parse state.json: {error}"))
+}
+
+/// Mutate additive state under the harness lock and persist `state.json`.
+pub fn mutate_state_document<R>(
+    h: &Harness,
+    change: impl FnOnce(&mut StateDocument) -> axvora_harness::Result<R>,
+) -> axvora_harness::Result<R> {
+    h.with_exclusive_lock(|| {
+        let path = h.harness_dir().join("state.json");
+        let text = fs::read_to_string(&path)?;
+        let mut state: StateDocument = serde_json::from_str(&text)?;
+        let result = change(&mut state)?;
+        h.write_json("state.json", &state)?;
+        Ok(result)
+    })
 }
 
 /// Discovery report with one available OpenCode-like runtime.

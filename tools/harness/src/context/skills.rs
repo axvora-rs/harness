@@ -32,9 +32,9 @@ impl SkillMetadata {
 
     /// Capability ids encoded into activation tags for SemVer-stable storage.
     pub fn capabilities(&self) -> impl Iterator<Item = &str> {
-        self.activation_tags.iter().filter_map(|tag| {
-            tag.strip_prefix(Self::CAP_PREFIX)
-        })
+        self.activation_tags
+            .iter()
+            .filter_map(|tag| tag.strip_prefix(Self::CAP_PREFIX))
     }
 
     pub fn since(&self) -> Option<&str> {

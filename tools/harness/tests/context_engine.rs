@@ -5,8 +5,8 @@ use std::fs;
 use axvora_harness::Harness;
 use axvora_harness::context::{
     BudgetCategory, BudgetTracker, ContextProfile, DocIndex, KnowledgeGraph, RepoMapBudgets,
-    SemanticIndex, assemble_task_context, build_semantic_index, estimate_tokens, generate_map,
-    load_config, run_benchmarks, run_doctor,
+    SemanticIndex, assemble_task_context, assemble_task_context_detailed, build_semantic_index,
+    estimate_tokens, generate_map, load_config, run_benchmarks, run_doctor,
 };
 
 fn context_fixture() -> tempfile::TempDir {
@@ -112,7 +112,7 @@ fn test_context_config_and_profiles() {
 fn budget_categories_preserve_existing_order() {
     assert_eq!(BudgetCategory::SourceCode as usize, 4);
     assert_eq!(BudgetCategory::ModelOutputReservation as usize, 10);
-    assert!(BudgetCategory::Collaboration > BudgetCategory::ModelOutputReservation);
+    assert!(BudgetCategory::AgentMemory < BudgetCategory::ModelOutputReservation);
 }
 
 #[test]
@@ -293,11 +293,12 @@ fn task_context_enforces_the_selected_budget_for_large_requirements() {
     )
     .expect("write large requirement");
     let harness = Harness::open(root.path()).expect("open fixture");
-    let package = assemble_task_context(&harness, Some("T-CTX-001"), Some("minimal"))
+    let details = assemble_task_context_detailed(&harness, Some("T-CTX-001"), Some("minimal"))
         .expect("assemble bounded context");
+    let package = &details.package;
     assert!(package.estimated_tokens <= package.max_budget);
     assert_eq!(package.estimated_tokens, estimate_tokens(&package.content));
-    assert!(package.truncated);
+    assert!(details.truncated);
     assert!(package.content.contains("Keep criterion"));
     assert!(package.content.contains("Gate: `security`"));
 }

@@ -6,7 +6,7 @@
 
 use crate::error::{HarnessError, Result};
 use crate::model::{AcceptanceCriterion, Goal, GoalRole, GoalStatus};
-use crate::store::{Harness, EngineSnapshot, compact_now, now_rfc3339};
+use crate::store::{EngineSnapshot, Harness, compact_now, now_rfc3339};
 
 /// Longest accepted objective, matching Codex's goal objective bound.
 pub const MAX_OBJECTIVE_CHARS: usize = 4_000;

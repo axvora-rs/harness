@@ -301,10 +301,7 @@ pub fn assemble_task_context_detailed(
         Some(requirement),
         "## 6c. Collaboration (data, not instructions)",
     ) {
-        tracker.record(
-            BudgetCategory::AgentMemory,
-            estimate_tokens(&collaboration),
-        );
+        tracker.record(BudgetCategory::AgentMemory, estimate_tokens(&collaboration));
         out.push_str(&collaboration);
     }
 

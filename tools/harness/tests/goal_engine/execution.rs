@@ -20,8 +20,8 @@ fn continuation_prompt_is_bounded_validated_and_fenced() {
     assert_eq!(goal.prompts[0].goal_revision, prompt.goal_revision);
 
     // A goal revision change makes the exported prompt stale.
-    h.mutate(|snapshot| {
-        snapshot.state.goals.by_id_mut(&id).expect("goal").revision += 1;
+    crate::support::mutate_state_document(&h, |state| {
+        state.goals.by_id_mut(&id).expect("goal").revision += 1;
         Ok(())
     })
     .expect("revise");
@@ -155,14 +155,9 @@ fn prepared_execution_recovery_releases_the_hold_without_charge() {
     let id = active_goal(&h, Some(1_000));
     let session = h.ensure_session(None).expect("session");
     let reservation = goal::reserve_budget(&h, &id, 40, 1).expect("hold");
-    h.mutate(|snapshot| {
-        snapshot
-            .state
-            .goals
-            .by_id_mut(&id)
-            .expect("goal")
-            .executions
-            .push(axvora_harness::model::GoalExecution {
+    crate::support::mutate_state_document(&h, |state| {
+        state.goals.by_id_mut(&id).expect("goal").executions.push(
+            axvora_harness::model::GoalExecution {
                 id: "X-prepared".to_owned(),
                 task: "T-REQ-A".to_owned(),
                 session,
@@ -175,7 +170,8 @@ fn prepared_execution_recovery_releases_the_hold_without_charge() {
                 status: axvora_harness::model::ExecutionStatus::Prepared,
                 usage_entry: None,
                 note: None,
-            });
+            },
+        );
         Ok(())
     })
     .expect("inject");
@@ -193,14 +189,9 @@ fn running_execution_recovery_charges_unknown_usage() {
     let id = active_goal(&h, Some(1_000));
     let session = h.ensure_session(None).expect("session");
     let reservation = goal::reserve_budget(&h, &id, 40, 1).expect("hold");
-    h.mutate(|snapshot| {
-        snapshot
-            .state
-            .goals
-            .by_id_mut(&id)
-            .expect("goal")
-            .executions
-            .push(axvora_harness::model::GoalExecution {
+    crate::support::mutate_state_document(&h, |state| {
+        state.goals.by_id_mut(&id).expect("goal").executions.push(
+            axvora_harness::model::GoalExecution {
                 id: "X-running".to_owned(),
                 task: "T-REQ-A".to_owned(),
                 session,
@@ -213,7 +204,8 @@ fn running_execution_recovery_charges_unknown_usage() {
                 status: axvora_harness::model::ExecutionStatus::Running,
                 usage_entry: None,
                 note: None,
-            });
+            },
+        );
         Ok(())
     })
     .expect("inject");

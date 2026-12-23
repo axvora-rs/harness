@@ -2,6 +2,8 @@
 //! secret persistence, promotion without evidence or approval, crash
 //! recovery, and bounded growth.
 
+mod support;
+
 use std::error::Error;
 
 use axvora_harness::learning::artifact::{
@@ -256,7 +258,7 @@ fn experience_store_stays_bounded() -> TestResult {
     let config = config.replace("max_experiences = 200", "max_experiences = 2");
     std::fs::write(&config_path, config)?;
     let h = Harness::open(temp.path())?;
-    assert_eq!(h.config.learning.max_experiences, 2);
+    assert_eq!(support::load_config_file(&h).learning.max_experiences, 2);
     for index in 0..4 {
         record(&h, &format!("experience {index}"), &[])?;
     }

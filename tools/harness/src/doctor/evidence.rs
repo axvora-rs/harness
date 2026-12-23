@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::error::Result;
 use crate::evidence;
 use crate::model::{EvidenceRecord, EvidenceStatus, RequirementsFile, TaskStatus};
-use crate::store::{Harness, EngineSnapshot};
+use crate::store::{EngineSnapshot, Harness};
 
 use super::{DoctorReport, Severity};
 

@@ -6,9 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::{
-    AppPluginCommand, HookClientArg, HookEventArg, PluginClientArg, print_json,
-};
+use super::{AppPluginCommand, HookClientArg, HookEventArg, PluginClientArg, print_json};
 use crate::contracts::{Capability, CapabilityManifest};
 use crate::error::{HarnessError, Result};
 use crate::plugin_hook::{self, Client, Event};

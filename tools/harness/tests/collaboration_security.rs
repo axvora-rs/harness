@@ -1,5 +1,7 @@
 //! Negative security tests for cross-session collaboration.
 
+mod support;
+
 use std::error::Error;
 
 use axvora_harness::collaboration::{knowledge, messaging};
@@ -78,7 +80,12 @@ fn secret_like_content_is_refused_before_persistence() -> TestResult {
         Vec::new(),
     );
     assert!(result.is_err());
-    assert!(alpha.snapshot()?.state.collaboration.records.is_empty());
+    assert!(
+        support::load_state_document(&alpha)
+            .collaboration
+            .records
+            .is_empty()
+    );
     Ok(())
 }
 
@@ -176,9 +183,8 @@ fn message_origin_is_the_current_session_not_caller_supplied() -> TestResult {
         None,
         Vec::new(),
     )?;
-    let snapshot = alpha.snapshot()?;
-    let message = snapshot
-        .state
+    let state = support::load_state_document(&alpha);
+    let message = state
         .collaboration
         .records
         .iter()

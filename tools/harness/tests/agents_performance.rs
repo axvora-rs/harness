@@ -8,7 +8,7 @@ use std::{hint::black_box, path::Path, time::Instant};
 
 use axvora_harness::agents::{AgentRegistry, RouteRequest, resolve};
 
-fn config() -> axvora_harness::model::HarnessConfig {
+fn config() -> axvora_harness::model::HarnessConfigFile {
     let mut text = String::from(
         r#"
 [runtimes.opencode]

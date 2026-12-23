@@ -46,7 +46,6 @@ pub enum ContextAction {
     Evaluate,
 }
 
-
 /// Full context CLI actions used by the binary (includes additive flags).
 #[derive(Subcommand, Debug)]
 pub enum AppContextAction {

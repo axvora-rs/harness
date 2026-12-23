@@ -1,5 +1,7 @@
 //! Retrieval ranking, isolation, and token-budget tests.
 
+mod support;
+
 use std::error::Error;
 
 use axvora_harness::learning::artifact::{
@@ -163,6 +165,7 @@ fn self_reported_savings_are_capped_by_the_context_budget() -> TestResult {
     assert!(message.contains("capped"));
     let after = read_artifacts(&h)?;
     let saved = after.by_id("KB-1").map(|a| a.effectiveness.tokens_saved);
-    assert_eq!(saved, Some(h.config.learning.retrieval_max_tokens as u64));
+    let config = support::load_config_file(&h);
+    assert_eq!(saved, Some(config.learning.retrieval_max_tokens as u64));
     Ok(())
 }

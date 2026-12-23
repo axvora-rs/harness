@@ -28,7 +28,9 @@ use std::path::Path;
 pub use analytics::{UsageAnalytics, UsageEvent};
 pub use benchmark::{ContextBenchmarkReport, run_benchmarks};
 pub use budget::{BudgetCategory, BudgetTracker, estimate_tokens};
-pub use config::{ContextConfig, ContextConfigFile, ContextProfile, RepoMapBudgets, load_config, load_config_file};
+pub use config::{
+    ContextConfig, ContextConfigFile, ContextProfile, RepoMapBudgets, load_config, load_config_file,
+};
 pub use doc_index::{DocIndex, DocMatch, build_doc_index};
 pub use doctor::{ContextDoctorReport, run_doctor};
 pub use embedding::{

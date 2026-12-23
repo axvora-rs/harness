@@ -38,9 +38,8 @@ fn concurrent_reservations_never_overspend() {
     let id = active_goal(&h, Some(100));
     // Raise the concurrency cap so the token limit, not the hold count, is
     // the binding constraint under contention.
-    h.mutate(|snapshot| {
-        snapshot
-            .state
+    crate::support::mutate_state_document(&h, |state| {
+        state
             .goals
             .by_id_mut(&id)
             .expect("goal")
@@ -202,8 +201,8 @@ fn repeated_no_progress_opens_the_circuit_breaker() {
 fn stale_completion_claim_reopens_the_goal() {
     let (_directory, h) = project();
     let id = active_goal(&h, None);
-    h.mutate(|snapshot| {
-        let goal = snapshot.state.goals.by_id_mut(&id).expect("goal");
+    crate::support::mutate_state_document(&h, |state| {
+        let goal = state.goals.by_id_mut(&id).expect("goal");
         goal.status = GoalStatus::Completed;
         goal.completion = Some(axvora_harness::model::CompletionClaim {
             claimed_at: "2000-01-01T00:00:00Z".to_owned(),
@@ -238,8 +237,8 @@ fn external_continuation_authority_is_respected() {
 fn completion_requires_fresh_evidence_and_verified_tasks() {
     let (_directory, h) = project();
     let id = active_goal(&h, None);
-    h.mutate(|snapshot| {
-        let goal = snapshot.state.goals.by_id_mut(&id).expect("goal");
+    crate::support::mutate_state_document(&h, |state| {
+        let goal = state.goals.by_id_mut(&id).expect("goal");
         goal.status = GoalStatus::Verifying;
         Ok(())
     })

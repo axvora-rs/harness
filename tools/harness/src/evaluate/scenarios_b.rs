@@ -194,7 +194,11 @@ pub(super) fn scenario_verified_reopened() -> Result<(bool, String)> {
     drive_to_verified(&h, "T-A")?;
     fixture.write_file("src/lib.rs", "pub fn value() -> u32 { 2 }\n")?;
     tasks::sync(&h)?;
-    let status = h.snapshot_full()?.tasks.by_id("T-A").map(|task| task.status);
+    let status = h
+        .snapshot_full()?
+        .tasks
+        .by_id("T-A")
+        .map(|task| task.status);
     check(
         status == Some(crate::model::TaskStatus::Ready),
         format!("status after source change: {status:?}"),

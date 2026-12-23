@@ -346,7 +346,11 @@ fn lease_held_by_peer(task: &Task, session: &str) -> bool {
 }
 
 /// Deterministically pick the highest-priority dependency-satisfied task.
-pub fn ready_task<'a>(snapshot: &'a EngineSnapshot, goal: &Goal, session: &str) -> Option<&'a Task> {
+pub fn ready_task<'a>(
+    snapshot: &'a EngineSnapshot,
+    goal: &Goal,
+    session: &str,
+) -> Option<&'a Task> {
     let mut ready: Vec<&Task> = tasks_for(snapshot, goal)
         .into_iter()
         .filter(|task| task.status == TaskStatus::Ready)

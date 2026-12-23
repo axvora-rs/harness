@@ -138,11 +138,7 @@ fn plan(h: &Harness, args: PlanArgs, json: bool) -> Result<()> {
             HarnessError::Usage("route plan needs a goal or --requirement".to_owned())
         })?;
 
-    let version = match args
-        .version
-        .as_deref()
-        .or(cfg.axvora_version())
-    {
+    let version = match args.version.as_deref().or(cfg.axvora_version()) {
         Some(raw) => Some(super::parse_version(raw)?),
         None => None,
     };

@@ -7,8 +7,8 @@ use jiff::Timestamp;
 use crate::error::Result;
 use crate::model::{LessonsFile, SCHEMA};
 
-use super::Harness;
 use super::EngineSnapshot;
+use super::Harness;
 use super::Snapshot;
 use super::is_expired;
 use super::time::now_rfc3339;

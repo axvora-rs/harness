@@ -5,6 +5,8 @@
 //! continuation gating, pause fencing, duplicate events, stagnation, stale
 //! completion, and native-authority conflicts.
 
+mod support;
+
 use std::fs;
 use std::sync::Barrier;
 

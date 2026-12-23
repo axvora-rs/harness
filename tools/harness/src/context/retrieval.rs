@@ -410,4 +410,3 @@ impl<'a> EmbeddingHybridRetriever<'a> {
         sorted.into_iter().take(limit).collect()
     }
 }
-

@@ -84,9 +84,9 @@ fn status_reports_persistent_goals() -> Result<(), Box<dyn std::error::Error>> {
     store::init(temp.path())?;
     let harness = store::Harness::open(temp.path())?;
 
-    let empty = axvora_harness::audit::status(&harness)?;
-    assert!(empty.goal_counts.is_empty());
-    assert_eq!(empty.open_goal_blockers, 0);
+    let (_empty, empty_goals) = axvora_harness::audit::status_with_goals(&harness)?;
+    assert!(empty_goals.goal_counts.is_empty());
+    assert_eq!(empty_goals.open_goal_blockers, 0);
 
     let goal = goal::create(
         &harness,
@@ -108,9 +108,9 @@ fn status_reports_persistent_goals() -> Result<(), Box<dyn std::error::Error>> {
         },
     )?;
 
-    let report = axvora_harness::audit::status(&harness)?;
-    assert_eq!(report.goal_counts.get("draft"), Some(&1));
-    assert_eq!(report.open_goal_blockers, 0);
+    let (_report, goals) = axvora_harness::audit::status_with_goals(&harness)?;
+    assert_eq!(goals.goal_counts.get("draft"), Some(&1));
+    assert_eq!(goals.open_goal_blockers, 0);
 
     goal::block(
         &harness,
@@ -119,9 +119,9 @@ fn status_reports_persistent_goals() -> Result<(), Box<dyn std::error::Error>> {
         "waiting on upstream",
         None,
     )?;
-    let blocked = axvora_harness::audit::status(&harness)?;
-    assert_eq!(blocked.goal_counts.get("draft"), Some(&1));
-    assert_eq!(blocked.open_goal_blockers, 1);
+    let (_blocked, blocked_goals) = axvora_harness::audit::status_with_goals(&harness)?;
+    assert_eq!(blocked_goals.goal_counts.get("draft"), Some(&1));
+    assert_eq!(blocked_goals.open_goal_blockers, 1);
     Ok(())
 }
 
