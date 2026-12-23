@@ -12,6 +12,11 @@ or crate.
 | OpenCode | `AGENTS.md` and `.opencode/agents` | `OpenCodeRunner` session resume or `just harness-resume` | explicit profile and session only |
 | Human / CI | none | `just harness-resume` | sequential |
 
+Runtime discovery, capability-based routing, execution records, and the
+`agent` CLI are documented in [agent runtimes](agent-runtime.md). OpenCode is
+one adapter behind the provider-neutral `AgentRuntime` contract; inference
+providers (Ollama/Unsloth clients) are not agent runtimes.
+
 ## Principles
 
 - `AGENTS.md` is the shared standard entrypoint; provider-specific files are not
