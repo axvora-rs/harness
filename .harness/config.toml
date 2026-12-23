@@ -15,3 +15,49 @@ retention_days = 90
 output_tail_lines = 80
 
 [agents]
+
+# Live pilot runtime configuration (authorized 2026-12-23).
+[runtimes.opencode]
+kind = "opencode"
+binary = "opencode"
+external_providers = ["opencode"]
+timeout_secs = 300
+discover_models = false
+discover_agents = false
+
+[models.primary]
+model = "opencode/subq-savant-1.4-free"
+
+[models.plan]
+model = "opencode/deepseek-v4.1-flash-free"
+
+[models.title]
+model = "opencode/mimo-v2.6-flash-free"
+
+[models.review]
+model = "opencode/muse-ember-1.1-free"
+
+[agents.build]
+runtime = "opencode"
+model = "primary"
+max_data_classification = "internal"
+
+[agents.plan]
+runtime = "opencode"
+model = "plan"
+max_data_classification = "internal"
+
+[agents.title]
+runtime = "opencode"
+model = "title"
+max_data_classification = "internal"
+
+[agents.review]
+runtime = "opencode"
+model = "review"
+max_data_classification = "internal"
+
+[routing]
+default_agent = "build"
+max_external_classification = "internal"
+default_data_classification = "internal"

@@ -1,1 +1,35 @@
 schema = 1
+
+[[requirements]]
+id = "REQ-GOAL-STATUS"
+title = "Status reports persistent goals"
+description = "`status` is the operator's single view of the harness; it must include persistent goal state, not only tasks and blockers."
+priority = "P1"
+acceptance = [
+  "StatusReport exposes per-status goal counts and the number of open goal blockers.",
+  "`axvora-harness status` prints the goal counts in text mode and includes them in JSON mode.",
+  "A harness test creates a goal in a temporary project and asserts it appears in the status report.",
+]
+implementation = [
+  "tools/harness/src/audit.rs",
+  "tools/harness/src/cli/lifecycle.rs",
+]
+source_dependencies = ["tools/harness/tests/harness.rs"]
+tags = ["harness", "goal"]
+gates = ["fmt", "clippy", "unit-tests"]
+required_level = "unit"
+
+[[requirements]]
+id = "REQ-HANDOFF-GOALS"
+title = "Handoff preserves persistent goals"
+description = "A session handoff must carry active goal state so the next session can recover it without rediscovery."
+priority = "P2"
+acceptance = [
+  "The generated handoff document lists non-terminal goals with their status, budget use, and open blockers.",
+  "A harness test with an active goal asserts the goal id and status appear in handoff.md.",
+]
+implementation = ["tools/harness/src/handoff.rs"]
+source_dependencies = ["tools/harness/tests/harness.rs"]
+tags = ["harness", "goal", "handoff"]
+gates = ["fmt", "clippy", "unit-tests"]
+required_level = "unit"
