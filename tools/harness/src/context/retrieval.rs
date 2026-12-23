@@ -8,12 +8,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use super::doc_index::DocIndex;
+use super::embedding::{EmbeddingIndex, EmbeddingKey, ranked_hits};
 use super::graph::KnowledgeGraph;
 use super::semantic::{SemanticIndex, SymbolKind};
 
 const RRF_K: f64 = 60.0;
 const GRAPH_WEIGHT: f64 = 0.85;
 const DIRTY_FILE_BOOST: f64 = 0.005;
+/// Maximum embedding candidates added per query.
+const EMBEDDING_CANDIDATES: usize = 20;
 
 /// A single ranked search result from hybrid retrieval.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -33,6 +36,9 @@ pub struct HybridRetriever<'a> {
     pub doc_index: Option<&'a DocIndex>,
     pub graph: Option<&'a KnowledgeGraph>,
     pub dirty_files: Option<&'a [String]>,
+    embedding: Option<&'a EmbeddingIndex>,
+    embedding_query: Option<&'a [f32]>,
+    embedding_weight: f64,
 }
 
 // Include line numbers so repeated names in the same file remain distinct.
@@ -41,6 +47,7 @@ enum ResultKey {
     Symbol(String, String, usize),
     Document(String, String, usize),
     Graph(String),
+    Embedding(String),
 }
 
 type LabelCounts<'a> = BTreeMap<(&'a str, &'a str), usize>;
@@ -90,6 +97,84 @@ fn score(rank: usize, weight: f64) -> f64 {
     weight / (RRF_K + (rank + 1) as f64)
 }
 
+/// Add embedding hits the lexical retrievers missed, and boost the ones they
+/// found, so semantic matches can enter the candidate union before blending.
+fn add_embedding_candidates(
+    results: &mut BTreeMap<ResultKey, HybridResult>,
+    scores: &BTreeMap<EmbeddingKey, f64>,
+    weight: f64,
+) {
+    for (rank, (key, _)) in ranked_hits(scores, EMBEDDING_CANDIDATES)
+        .into_iter()
+        .enumerate()
+    {
+        let (source, title, line) = key;
+        let existing = results
+            .keys()
+            .find(|result| match result {
+                ResultKey::Symbol(file, name, start) => {
+                    file == &source && name == &title && *start == line
+                }
+                ResultKey::Document(file, heading, start) => {
+                    file == &source && heading == &title && *start == line
+                }
+                ResultKey::Graph(_) | ResultKey::Embedding(_) => false,
+            })
+            .cloned();
+        let contribution = score(rank, weight);
+        match existing {
+            Some(key) => {
+                if let Some(result) = results.get_mut(&key) {
+                    result.rrf_score += contribution;
+                }
+            }
+            None => {
+                results.insert(
+                    ResultKey::Embedding(format!("{source}:{title}:{line}")),
+                    HybridResult {
+                        id: format!("sem:{source}:{title}:{line}"),
+                        title,
+                        source,
+                        line_range: Some((line, line)),
+                        category: "semantic".into(),
+                        rrf_score: contribution,
+                        snippet: String::new(),
+                    },
+                );
+            }
+        }
+    }
+}
+
+/// Blend max-normalized rank fusion with max-normalized embedding similarity.
+///
+/// Equal-weight rank fusion measurably hurt source retrieval when the lexical
+/// list was weaker, so the semantic share is explicit and configurable.
+fn fuse_embedding(
+    results: &mut BTreeMap<ResultKey, HybridResult>,
+    scores: &BTreeMap<EmbeddingKey, f64>,
+    weight: f64,
+) {
+    let max_rrf = results
+        .values()
+        .map(|result| result.rrf_score)
+        .fold(0.0_f64, f64::max);
+    if max_rrf <= 0.0 {
+        return;
+    }
+    let weight = weight.clamp(0.0, 1.0);
+    for result in results.values_mut() {
+        let key = (
+            result.source.clone(),
+            result.title.clone(),
+            result.line_range.map(|(start, _)| start).unwrap_or(0),
+        );
+        let semantic = scores.get(&key).copied().unwrap_or(0.0);
+        let lexical = result.rrf_score / max_rrf;
+        result.rrf_score = (1.0 - weight) * lexical + weight * semantic;
+    }
+}
+
 fn normalized_path(path: &str) -> String {
     let path = path.replace('\\', "/");
     path.strip_prefix("./").unwrap_or(&path).to_owned()
@@ -107,7 +192,29 @@ impl<'a> HybridRetriever<'a> {
             doc_index,
             graph,
             dirty_files,
+            embedding: None,
+            embedding_query: None,
+            embedding_weight: 0.0,
         }
+    }
+
+    /// Rerank the fused results with embedding similarity.
+    ///
+    /// The existing rank-fusion score and the max-normalized cosine score are
+    /// each scaled to `[0, 1]` and blended by `weight` (0 keeps the lexical
+    /// order exactly, 1 keeps only semantic ordering). Embeddings reorder
+    /// existing results; they never add new ones.
+    #[must_use]
+    pub fn with_embedding(
+        mut self,
+        index: &'a EmbeddingIndex,
+        query: &'a [f32],
+        weight: f64,
+    ) -> Self {
+        self.embedding = Some(index);
+        self.embedding_query = Some(query);
+        self.embedding_weight = weight;
+        self
     }
 
     /// Execute the available searches and combine their ranks.
@@ -277,6 +384,13 @@ impl<'a> HybridRetriever<'a> {
             }
         }
 
+        if let (Some(index), Some(query)) = (self.embedding, self.embedding_query) {
+            let scores = index.normalized_scores(query);
+            if self.embedding_weight > 0.0 {
+                add_embedding_candidates(&mut results, &scores, self.embedding_weight);
+            }
+            fuse_embedding(&mut results, &scores, self.embedding_weight);
+        }
         let mut sorted: Vec<_> = results.into_values().collect();
         sorted.sort_by(|a, b| b.rrf_score.total_cmp(&a.rrf_score));
         sorted.into_iter().take(limit).collect()

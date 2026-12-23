@@ -13,6 +13,7 @@ pub enum BudgetCategory {
     TaskRequirements,
     ArchitecturePolicies,
     Skills,
+    Collaboration,
     SourceCode,
     RetrievedDocumentation,
     ToolDefinitions,
@@ -29,6 +30,7 @@ impl BudgetCategory {
             Self::TaskRequirements => "task_requirements",
             Self::ArchitecturePolicies => "architecture_policies",
             Self::Skills => "skills",
+            Self::Collaboration => "collaboration",
             Self::SourceCode => "source_code",
             Self::RetrievedDocumentation => "retrieved_documentation",
             Self::ToolDefinitions => "tool_definitions",
@@ -144,23 +146,7 @@ pub struct BudgetSummary {
     pub categories: BTreeMap<String, usize>,
 }
 
-/// Conservative estimation of token count from UTF-8 source or documentation text.
-///
-/// Models average ~3.7-4.0 characters per token on mixed Rust code and Markdown.
-/// We use 3.8 chars/token + word count heuristic for a safe upper bound.
-pub fn estimate_tokens(text: &str) -> usize {
-    if text.is_empty() {
-        return 0;
-    }
-    let chars = text.chars().count();
-    let words = text.split_whitespace().count();
-
-    // Hybrid estimate: max of character-based (3.8 chars/tok) and word-based (1.3 tokens/word)
-    let char_estimate = (chars as f64 / 3.8).ceil() as usize;
-    let word_estimate = (words as f64 * 1.3).ceil() as usize;
-
-    char_estimate.max(word_estimate).max(1)
-}
+pub use crate::token::estimate_tokens;
 
 /// Truncate text cleanly at sentence or line boundary to fit within a target token count.
 pub fn truncate_to_tokens(text: &str, max_tokens: usize) -> (String, bool) {
