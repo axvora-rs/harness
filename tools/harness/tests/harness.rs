@@ -471,6 +471,8 @@ fn heartbeat_renews_lease_and_stale_worker_is_fenced_out() -> Result<(), Box<dyn
 
     // Expire the lease, then a second session takes over with a new epoch.
     expire_lease(&harness, "T-A")?;
+    assert!(axvora_harness::tasks::complete(&harness, Some("T-A")).is_err());
+    assert!(axvora_harness::tasks::release(&harness, Some("T-A")).is_err());
     let second = store::Harness::open(temp.path())?;
     second.ensure_session(Some("worker-b"))?;
     let takeover = axvora_harness::tasks::start(&second, Some("T-A"))?;
@@ -482,6 +484,12 @@ fn heartbeat_renews_lease_and_stale_worker_is_fenced_out() -> Result<(), Box<dyn
     // Stale worker: heartbeat and complete both refused.
     assert!(axvora_harness::tasks::heartbeat(&harness, Some("T-A")).is_err());
     assert!(axvora_harness::tasks::complete(&harness, Some("T-A")).is_err());
+    assert!(
+        axvora_harness::tasks::complete_fenced(&second, Some("T-A"), Some(outcome.epoch)).is_err()
+    );
+    assert!(
+        axvora_harness::tasks::release_fenced(&second, Some("T-A"), Some(outcome.epoch)).is_err()
+    );
     Ok(())
 }
 

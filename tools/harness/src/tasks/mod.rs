@@ -42,7 +42,7 @@ pub fn resolve_active(
         })?;
     if let Some(task) = snapshot.tasks.by_id(&active)
         && task.owner.as_deref().is_some_and(|owner| owner != session)
-        && !lease_expired(task, &snapshot.state)
+        && task.status == TaskStatus::InProgress
     {
         return Err(HarnessError::Blocked(format!(
             "{} is leased by another session",
@@ -69,8 +69,23 @@ pub(super) fn clear_active(snapshot: &mut Snapshot, session: &str, task: &str) {
 pub(super) fn lease_expired(task: &Task, state: &crate::model::StateFile) -> bool {
     task.lease.as_ref().is_none_or(|lease| {
         !state.sessions.values().any(|s| s.id == lease.session)
-            || parse_timestamp(&lease.expires_at).is_some_and(|expires| expires <= Timestamp::now())
+            || parse_timestamp(&lease.expires_at).is_none_or(|expires| expires <= Timestamp::now())
     })
+}
+
+fn require_lease(task: &Task, session: &str, epoch: Option<u64>) -> Result<()> {
+    let valid = task.lease.as_ref().is_some_and(|lease| {
+        lease.session == session
+            && epoch.is_none_or(|epoch| lease.epoch == epoch)
+            && parse_timestamp(&lease.expires_at).is_some_and(|expires| expires > Timestamp::now())
+    });
+    if !valid {
+        return Err(HarnessError::Blocked(format!(
+            "{} lease expired or fencing epoch changed; acquire it again",
+            task.id
+        )));
+    }
+    Ok(())
 }
 
 /// Requirement content hash used for weakening detection.
@@ -85,6 +100,6 @@ mod sync;
 mod verify;
 
 pub use recover::{block, counts, fail, heartbeat, priority_of, retry, show, unblock};
-pub use start::{StartOutcome, release, start};
+pub use start::{StartOutcome, release, release_fenced, start};
 pub use sync::{SyncReport, sync};
-pub use verify::{GateReport, VerifyReport, complete, review_outcome, verify};
+pub use verify::{GateReport, VerifyReport, complete, complete_fenced, review_outcome, verify};

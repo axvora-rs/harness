@@ -172,11 +172,11 @@ fn opencode_then_codex_share_one_goal_without_duplicate_execution() {
         &[
             (
                 "axvora_task_complete",
-                json!({ "task": claimed_by_opencode }),
+                json!({ "task": claimed_by_opencode, "epoch": first[2]["epoch"] }),
             ),
             (
                 "axvora_task_release",
-                json!({ "task": claimed_by_opencode }),
+                json!({ "task": claimed_by_opencode, "epoch": first[2]["epoch"] }),
             ),
         ],
     );
@@ -201,7 +201,7 @@ fn opencode_then_codex_share_one_goal_without_duplicate_execution() {
         &[
             (
                 "axvora_task_complete",
-                json!({ "task": claimed_by_opencode }),
+                json!({ "task": claimed_by_opencode, "epoch": first[2]["epoch"] }),
             ),
             (
                 "axvora_task_review",

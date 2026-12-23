@@ -25,9 +25,9 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "axvora_task_release",
-            "Release this session's task lease. Mutating.",
-            json!({ "task": { "type": "string" } }),
-            &[],
+            "Release this session's task lease using the epoch returned by task_next. Mutating.",
+            json!({ "task": { "type": "string" }, "epoch": { "type": "integer", "minimum": 1 } }),
+            &["epoch"],
         ),
         tool(
             "axvora_task_show",
@@ -37,9 +37,9 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "axvora_task_complete",
-            "Mark this session's active task implemented. Mutating.",
-            json!({ "task": { "type": "string" } }),
-            &[],
+            "Mark this session's task implemented using the epoch returned by task_next. Mutating.",
+            json!({ "task": { "type": "string" }, "epoch": { "type": "integer", "minimum": 1 } }),
+            &["epoch"],
         ),
         tool(
             "axvora_task_review",
@@ -111,6 +111,16 @@ fn optional<'a>(arguments: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|value| !value.trim().is_empty())
 }
 
+fn epoch(arguments: &Value) -> Result<u64> {
+    arguments
+        .get("epoch")
+        .and_then(Value::as_u64)
+        .filter(|epoch| *epoch > 0)
+        .ok_or_else(|| {
+            crate::error::HarnessError::Usage("a positive lease epoch is required".to_owned())
+        })
+}
+
 fn open(root: &Path, agent: Option<&str>) -> Result<Harness> {
     let h = Harness::open(root)?;
     h.set_agent(agent);
@@ -130,7 +140,8 @@ fn task_next(root: &Path, agent: Option<&str>, arguments: &Value) -> Result<Valu
 
 fn task_release(root: &Path, agent: Option<&str>, arguments: &Value) -> Result<Value> {
     let h = open(root, agent)?;
-    let released = crate::tasks::release(&h, optional(arguments, "task"))?;
+    let released =
+        crate::tasks::release_fenced(&h, optional(arguments, "task"), Some(epoch(arguments)?))?;
     Ok(json!({ "released": released }))
 }
 
@@ -151,7 +162,8 @@ fn task_show(root: &Path, agent: Option<&str>, arguments: &Value) -> Result<Valu
 
 fn task_complete(root: &Path, agent: Option<&str>, arguments: &Value) -> Result<Value> {
     let h = open(root, agent)?;
-    let task = crate::tasks::complete(&h, optional(arguments, "task"))?;
+    let task =
+        crate::tasks::complete_fenced(&h, optional(arguments, "task"), Some(epoch(arguments)?))?;
     Ok(json!({ "task": task, "status": "IMPLEMENTED" }))
 }
 

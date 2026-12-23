@@ -39,9 +39,8 @@ cargo install --path tools/harness --features mcp
 ```
 
 The stdio server is line-delimited JSON-RPC. It reuses the existing wire
-adapter (`src/mcp.rs`) and adds harness tools. The project must be initialized
-(`axvora-harness init`) before the server starts, so tool calls resolve real
-harness state.
+adapter (`src/mcp.rs`) and adds harness tools. Initialize the project
+(`axvora-harness init`) before using project tools.
 
 Read-only tools are available by default. Mutating tools and write variants
 require exact names in `[mcp_tools].allow` in `.harness/config.toml`:
@@ -56,6 +55,9 @@ Denials take precedence. An administrator may restrict these grants with
 `[mcp_tools]` in `/Library/Application Support/AXVORA/harness.toml` on macOS
 or `/etc/axvora/harness.toml` on other Unix systems. The managed file and its
 ancestors must be owned by root and not writable by other users.
+An empty managed `allow` permits no tools; omitting it leaves project grants
+unchanged. Invalid managed policy fails closed. Managed policy is supported on
+Unix; other platforms have no managed policy file support.
 
 Harness tools:
 
@@ -77,29 +79,26 @@ answered; tool failures are `isError` results, never server exits.
 
 ### Tool surface audit (30 tools)
 
-The catalog is deliberately flat and small: 30 tools serialize to about 8.9 KiB
-(under 300 bytes per tool), enforced by `tool_catalog_is_bounded` in
-`mcp_server.rs`. No tool was removed after this audit; overlaps are
-progressive-disclosure layers, not duplicate engines.
+The catalog contains 30 tools. tools/list exposes only tools allowed by
+project and managed policy; the default set is read-only. Write variants
+(goal_next compose, collab_inbox ack, verify with dry_run=false) also require an
+explicit grant for that tool. Unknown arguments and invalid types are refused.
 
-| Tools | Purpose | Decision |
-|---|---|---|
-| `axvora_workspace`, `axvora_goal_list` | Discovery, then full goal list | Keep both: workspace caps at 20 and adds session/task state; list supports `all` |
-| `axvora_goal_recover`, `axvora_goal_next` | Reconcile interrupted state, then read the next action | Keep: recover mutates attempt state; next is read-only unless `compose=true` |
-| `axvora_goal_lease`, `axvora_goal_checkpoint` | Single continuation authority and handoff state | Keep: both wrap core fencing/validation |
-| `axvora_task_next`, `axvora_task_release`, `axvora_task_show`, `axvora_task_complete`, `axvora_task_review` | Task registry lifecycle | Keep: each is one core transition, not a reimplementation |
-| `axvora_verify`, `axvora_evidence_list` | Execute gates (dry-run default) and audit proof | Keep: verification is authoritative, evidence is post-hoc |
-| `axvora_task_context`, `axvora_learn_recall` | Bounded context package and approved knowledge | Keep: metadata/progressive disclosure first |
-| `axvora_collab_status`, `axvora_collab_inbox`, `axvora_handoff` | Presence, mail, session handoff | Keep: status is a count, inbox is content, handoff is a document |
-| `axvora_echo`, `axvora_capabilities` | Protocol conformance and manifest introspection | Keep as the MCP adapter's minimal fixtures |
-| `axvora_eco_*` (10) | Existing ecosystem collaboration tools | Keep: reused unchanged from `ecosystem::mcp` |
+| Tools | Purpose |
+|---|---|
+| workspace, goal_list, goal_next | Discover state and the next bounded action |
+| goal_recover, goal_lease, goal_checkpoint | Recover, acquire and checkpoint goal authority |
+| task_next, task_release, task_show, task_complete, task_review | Task lifecycle; release and complete require the acquired epoch |
+| task_context, learn_recall | Load bounded task context and approved knowledge |
+| collab_status, collab_inbox, handoff | Inspect peers, messages and handoff |
+| verify, evidence_list | Preview or execute gates and inspect evidence |
+| echo, capabilities | Protocol diagnostics and discovery |
+| eco_register, eco_status, eco_board, eco_board_post, eco_claim, eco_release, eco_send, eco_inbox, eco_ack, eco_notify_contract | Ecosystem presence, coordination and delivery |
 
-Runtime exposure is smaller than the catalog. In the measured OpenCode
-session, Code Mode exposed 12 tools (including `execute`) to the model; the 30
-MCP tools were reachable through `execute` rather than injected as 30 schemas.
-`axvora_task_context` returns a profile, token estimate, and outline; the full
-package stays on disk. `axvora_goal_next` returns the validated continuation
-prompt only when `compose=true`. Decision inference stays disabled.
+Names use the axvora_ prefix. The adaptive router selects the tools available
+to a routed OpenCode task; the generated permissions restrict that server and
+disable its Code Mode. The server independently checks its policy on every call.
+The task context response is bounded; goal_next composes a prompt only on request.
 
 ## OpenCode adapter
 
@@ -166,69 +165,36 @@ axvora-harness plugin uninstall codex    # removes only AXVORA-owned entries
 
 Installation rules:
 
-- Existing JSON configuration is merged, backed up to `*.bak`, and rewritten
-  only when it changes.
-- JSONC files are refused with instructions instead of losing comments.
-  Evaluation: the maintained `jsonc-parser` (dprint) parses JSONC but its
-  serializer drops comments, so there is no lossless edit path; refusing is
-  safer than rewriting.
-- Codex TOML is edited with `toml_edit` (0.22, already in the dependency
-  graph), which preserves tables, comments, and formatting outside the
-  `mcp_servers.axvora` entry.
-- Install, update, uninstall, and rollback hold an exclusive project lock
-  (`.axvora/plugin-install.lock`); a lock abandoned by a crash is reclaimed
-  after 300 seconds.
-- Each install snapshots the prior configuration and managed files under
-  `.axvora/plugin-rollback/<client>/` and records post-install hashes.
-  `rollback` restores that snapshot only when the current files still match the
-  installed hashes; a concurrent user edit is refused instead of overwritten.
-  Uninstall removes the snapshot.
-- A conflicting `mcp.servers.axvora` or `[mcp_servers.axvora]` requires
-  `--force`.
-- Install refuses to traverse a symlinked state directory or config file.
-- Uninstall removes the plugin files, the `axvora` MCP server, and hook groups
-  whose command starts with `axvora-harness plugin hook`; unrelated handlers
-  stay.
-- `doctor` checks project initialization, plugin file currency, client
-  configuration, and MCP availability, and exits refused when a check fails.
+- JSON is merged; JSONC is refused rather than losing comments. Codex TOML
+  preserves unrelated entries and comments. Conflicting server entries require
+  an explicit force option.
+- Install, update, uninstall and rollback hold an OS lock. A crashed process
+  releases it automatically. Do not remove the lock file while another process
+  may be running.
+- A journal records the previous and planned bytes before writing. Rollback
+  restores the prior state, including an uninstall, and refuses to overwrite
+  unexpected edits. After interruption run plugin rollback before retrying.
+  An idempotent install preserves the existing rollback point.
+- Symlinked configuration and state paths are refused. Uninstall removes only
+  owned files, server entries and hooks; doctor reports missing prerequisites.
 
 ## Security
 
-- **Explicit trust:** clients must approve the plugin, MCP server, and hooks.
-- **Least privilege:** the MCP server has no filesystem, network, or process
-  tool beyond the harness's own bounded operations; hooks are read-only.
-- **Managed policy precedence** stays with the client and the harness policy
-  engine; the plugin does not weaken either. The installer writes only the
-  project directory and never a managed or global layer, so Codex
-  `allow_managed_hooks_only` and equivalent policy can still suppress project
-  hooks.
-- **Project/session isolation:** state comes from the project root; the payload
-  cannot redirect it.
-- **Schema validation:** tool arguments and the bounded hook subset are
-  validated; unknown payload fields are ignored.
-- **Bounded execution:** timeouts, output caps, 1 MiB MCP lines, 256 KiB hook
-  input, and 4,000-character context caps.
-- **Idempotency and recovery:** install is repeatable; hook failures are
-  fail-open; MCP tool errors are in-band.
-- **Secret redaction:** hook stderr is discarded, the child environment is an
-  allowlist (no provider keys), and only session/tool names are echoed.
-- **Prompt injection resistance:** harness context is labelled data; peer
-  messages and tool output remain untrusted and cannot change tasks, evidence,
-  or policy.
-- **Supply chain:** no new runtime dependency; upstream code was read, not
-  vendored.
-- **Layered MCP authorization:** the client's MCP policy, then harness
-  lifecycle authorization (lease ownership, task status, fresh evidence), then
-  explicit arguments for mutating tools. The server exposes no shell, network,
-  or arbitrary filesystem tool.
-- **Identity limits:** `--agent` is a local selector, not a cryptographic
-  credential. Sessions are isolated by name and leases are fenced, but a
-  process running as the same OS user could claim another agent name. Lease and
-  task ownership checks still block duplicate execution; stronger identity
-  would require the ecosystem session registry and credentials.
-
-Hooks are not a universal security boundary. Authorization and verification
-remain authoritative in the harness core.
+- Client hook trust remains mandatory. The installer cannot approve Codex hooks
+  or override managed client policy. Hooks supply advisory context only.
+- Each stdio server receives a random session identity; the CLI rejects a
+  caller-supplied agent name for serving. Restarting creates a new identity.
+  Processes running as the same OS user can read or alter project state;
+  this is not an OS isolation boundary.
+- MCP policy is checked on every call, including individual write variants.
+  Managed policy can only narrow project grants. Ecosystem operations are
+  bound to the server's project and session. Task mutations check ownership,
+  expiration and the fencing epoch inside the state transaction.
+- Input lines, hook output, context and list results are bounded. Hook child
+  environments use an allowlist and discard stderr. Context and peer messages
+  remain untrusted data.
+- The MCP feature is required. No inference or knowledge approval runs
+  automatically. Review client permissions and grant only needed write tools.
 
 ## Continuation authority
 
@@ -240,7 +206,7 @@ only through explicit `axvora-harness goal` commands.
 ## Token optimization
 
 - The MCP server exposes tool metadata; full content is loaded per call.
-- `axvora_task_context` returns a token estimate and outline, not the package.
+- `axvora_task_context` returns bounded context and a token estimate.
 - `axvora_goal_next` returns the validated continuation prompt only when
   `compose=true`; the default path is a bounded review.
 - Compaction receives a short checkpoint, not conversation history.
@@ -262,90 +228,18 @@ MIT) informed the distinction between server hooks and TUI surfaces.
 
 ## Verification
 
-Run from the `harness` checkout:
+From the harness checkout, run the focused Rust and adapter checks:
 
-```sh
-cargo fmt --all -- --check
-cargo clippy -p axvora-harness --features mcp --all-targets -- -D warnings
+~~~sh
 cargo test -p axvora-harness --features mcp
+cargo clippy --workspace --all-targets --all-features -- -D warnings
 (cd tools/harness/plugins/axvora/opencode && bun test)
-```
+~~~
 
-Measured evidence in this change:
-
-- Rust: full `cargo test -p axvora-harness --features mcp` suite passes (47 suites, including
-  `agent_plugin`, `agent_dogfood`, `plugin_package`, and the `mcp_server` unit tests); Clippy is clean with `-D warnings`.
-- Bun: 10 adapter/bridge tests pass (9 bridge, 1 adapter with a stub `@opencode/plugin`).
-- Packaging: `cargo package` produced `axvora-harness-0.2.1.crate` (339 files,
-  including `plugins/axvora`). Extracting it and running
-  `cargo install --features mcp --offline` in a fresh root installed all three
-  binaries; the installed `axvora-harness` answered an MCP `ping`.
-- **Codex 0.179.0, live:** the Agent Plugins package was installed natively from
-  a local marketplace (`codex plugin add axvora@axvora-local`), and
-  `codex exec --dangerously-bypass-hook-trust` executed the `SessionStart` and
-  `UserPromptSubmit` hooks. The session recorded two bounded
-  `hooks.additional_context` developer messages from AXVORA. Without the
-  bypass, no hook ran: Codex's persisted hook trust is enforced. The local
-  developer path (`.codex/hooks.json` + `config.toml` written by
-  `axvora-harness plugin install codex`) was exercised the same way in an
-  isolated project and also dispatched `SessionStart` and `UserPromptSubmit`.
-- **OpenCode 2.6.7, live:** with isolated `HOME`/XDG directories and a
-  loopback OpenAI-compatible stub provider, `opencode --standalone run` loaded
-  the plugin, injected `[axvora] workspace ...` into the model request, connected
-  the `axvora` MCP server (30 tools), discovered the `axvora-devops` skill when
-  it was placed under `.opencode/skills`, and exited cleanly. A headless
-  `serve` probe without a model run still listed no plugins, which is why
-  activation is asserted from the executed session, not from loading alone.
-- Live model inference was not run; no inference budget was authorized. Both
-  client checks used stub or auth-failing endpoints and assert only lifecycle,
-  context, MCP, and skill behavior.
-
-## Performance
-
-`bun tools/harness/plugins/axvora/opencode/bench/harness-overhead.ts 20` on
-macOS, against this repository's `.harness`, 20 subprocess samples each:
-
-| Path | mean | p50 | p95 | p99 | response bytes |
-|---|---:|---:|---:|---:|---:|
-| Hook `SessionStart` | 9.39 ms | 9.14 | 14.56 | 14.56 | 241 |
-| Hook `UserPromptSubmit` | 8.67 ms | 8.65 | 9.10 | 9.10 | 245 |
-| Hook `PreCompact` | 26.18 ms | 25.89 | 35.04 | 35.04 | 3 (Codex cannot emit context) |
-| Manual `--json status` | 143.31 ms | 141.43 | 174.83 | 174.83 | 340 |
-| MCP initialize + `tools/list` | 4.07 ms | - | - | - | 8,867 |
-
-Each hook is one short-lived subprocess. The plugin path injects a few hundred
-bytes, not the full context package, so no context duplication was measured.
-MCP startup is single-digit milliseconds and the full tool catalog is ~8.9 KiB.
-Memory and CPU stay small: one `SessionStart` hook peaked at 13.8 MiB RSS in
-0.03 s real time, and an MCP `initialize` + `tools/list` session peaked at
-12.1 MiB RSS with negligible user/sys CPU. No token savings are claimed: the
-measurement covers latency and exposure size, not model tokens.
-
-## Hardening record
-
-- Fixed: MCP tool calls reopened the harness and dropped the caller's agent
-  identity, so two agents could share one session and re-acquire a goal lease.
-  `Harness::set_agent` now carries identity through every adapter call.
-- Fixed: Codex rejects `additionalContext` on `Stop`, `PreCompact`, and
-  `SessionEnd`; the hook contract now emits context only for the events Codex
-  accepts, and the hook document no longer requests invalid limits.
-- Fixed: installation now locks, snapshots, hash-checks, and can genuinely roll
-  back; uninstall no longer doubles as rollback.
-- Not confirmed: a `plugin_stdio` failure appeared once in the ecosystem
-  matrix. The current test binary passed 50 sequential and 80 concurrent
-  reruns; a week-old pre-guard binary reproduces a `node` spawn failure when
-  Node is absent. No source defect is confirmed, and the release matrix should
-  run from a clean build.
-- No MCP tool was removed: the 30-tool catalog is bounded at ~8.9 KiB and each
-  apparent overlap is a progressive-disclosure layer (see the audit table).
-
-## Limits
-
-- OpenCode's V2 plugin API is young; hook names marked experimental can change.
-- Codex hook trust approval is per-user and cannot be automated here.
-- The MCP endpoint requires a harness build with the `mcp` feature.
-- Hooks provide context, not enforcement: a malicious project can still write
-  untrusted text into its own files.
+The coordinator release evidence records the candidate fingerprint, full matrix,
+native compatibility probes and any unverified gates. Native Codex hook trust
+requires a user's approval. OpenCode experimental hooks can change across
+client versions; check the recorded client version before release.
 
 Related: [Agent adapters](agent-adapters.md), [Agent runtimes](agent-runtime.md),
 [Extension contracts](extension-contracts.md), [Capability routing](capability-routing.md),
