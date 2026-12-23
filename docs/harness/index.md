@@ -26,6 +26,7 @@ How agents are discovered, executed, adapted, and given durable memory.
 
 - [Agent runtimes](agent-runtime.md) - discovery, capability routing, execution.
 - [Agent adapters](agent-adapters.md) - adapter model and native execution.
+- [Agent plugins](agent-plugins.md) - portable OpenCode/Codex packaging, MCP server, hooks, and installation.
 - [Agent memory](agent-memory.md) - persistent memory and session compaction.
 - [Local Ollama and Unsloth](local-ollama.md) - optional loopback-only providers.
 
