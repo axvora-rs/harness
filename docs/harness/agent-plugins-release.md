@@ -3,7 +3,7 @@
 Release decisions apply to the exact source fingerprint recorded by the
 coordinator, not to the current working tree. Find the candidate revisions,
 gate commands, logs, native client results and limitations in
-`release/evidence/agent-plugins-v0.2.1-r5/` at the ecosystem root.
+`release/evidence/agent-plugins-v0.2.1-r6/` at the ecosystem root.
 
 Before release, recompute the fingerprint using the recorded procedure and
 review the gate results. A changed fingerprint requires a new candidate and
