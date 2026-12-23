@@ -106,7 +106,7 @@ fn read_input() -> Result<HookInput> {
     let mut raw = Vec::new();
     std::io::stdin()
         .lock()
-        .take(MAX_INPUT_BYTES * 4 + 1)
+        .take(MAX_INPUT_BYTES + 1)
         .read_to_end(&mut raw)
         .map_err(|error| HarnessError::State(format!("hook input read failed: {error}")))?;
     if raw.len() as u64 > MAX_INPUT_BYTES {
