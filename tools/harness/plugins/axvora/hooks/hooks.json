@@ -48,8 +48,7 @@
             "type": "command",
             "command": "axvora-harness plugin hook codex PreCompact",
             "timeout": 5,
-            "statusMessage": "AXVORA compaction checkpoint",
-            "additionalContextLimit": 4000
+            "statusMessage": "AXVORA compaction checkpoint"
           }
         ]
       }
@@ -85,8 +84,7 @@
             "type": "command",
             "command": "axvora-harness plugin hook codex Stop",
             "timeout": 5,
-            "statusMessage": "AXVORA continuation check",
-            "additionalContextLimit": 4000
+            "statusMessage": "AXVORA continuation check"
           }
         ]
       }
@@ -97,8 +95,7 @@
           {
             "type": "command",
             "command": "axvora-harness plugin hook codex SessionEnd",
-            "timeout": 5,
-            "async": true
+            "timeout": 3
           }
         ]
       }

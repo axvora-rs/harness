@@ -67,18 +67,17 @@ impl Event {
         }
     }
 
-    /// Codex events whose output parser accepts `additionalContext`.
+    /// Codex events whose output parser accepts `additionalContext`
+    /// (Codex 0.179.0: PreToolUse, PostToolUse, SessionStart,
+    /// UserPromptSubmit, SubagentStart).
     const fn codex_accepts_context(self) -> bool {
         matches!(
             self,
             Self::SessionStart
                 | Self::UserPromptSubmit
+                | Self::PreToolUse
                 | Self::PostToolUse
-                | Self::PreCompact
-                | Self::PostCompact
                 | Self::SubagentStart
-                | Self::SubagentStop
-                | Self::Stop
         )
     }
 }

@@ -22,7 +22,7 @@ const MAX_PROMPT: usize = 8_000;
 
 /// Tool definitions advertised by the harness MCP server.
 pub fn tools() -> Vec<Value> {
-    vec![
+    let mut tools = vec![
         tool(
             "axvora_workspace",
             "Discover this AXVORA workspace: project, session identity, active task, goals, and open blockers.",
@@ -76,12 +76,24 @@ pub fn tools() -> Vec<Value> {
             &[],
         ),
         tool(
+            "axvora_collab_inbox",
+            "Read this session's collaboration mail. ack=true marks it read (mutating; default false).",
+            json!({
+                "all": { "type": "boolean" },
+                "ack": { "type": "boolean", "default": false }
+            }),
+            &[],
+        ),
+        tool(
             "axvora_handoff",
             "Render the current session handoff (read-only).",
             json!({}),
             &[],
         ),
-    ]
+    ];
+    tools.extend(crate::mcp_harness_goals::tools());
+    tools.extend(crate::mcp_harness_tasks::tools());
+    tools
 }
 
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
@@ -98,8 +110,23 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
 }
 
 /// Dispatch a harness tool; `None` means "not a harness tool".
-pub fn call(root: &Path, name: &str, arguments: &Value) -> Option<Result<Value>> {
-    let handler: fn(&Path, &Value) -> Result<Value> = match name {
+pub fn call(
+    root: &Path,
+    agent: Option<&str>,
+    name: &str,
+    arguments: &Value,
+) -> Option<Result<Value>> {
+    if let Some(result) = crate::mcp_harness_goals::call(root, agent, name, arguments) {
+        return Some(result);
+    }
+    if let Some(result) = crate::mcp_harness_tasks::call(root, agent, name, arguments) {
+        return Some(result);
+    }
+    let h = match open(root, agent) {
+        Ok(h) => h,
+        Err(error) => return Some(Err(error)),
+    };
+    let handler: fn(&Harness, &Value) -> Result<Value> = match name {
         "axvora_workspace" => workspace,
         "axvora_goal_list" => goal_list,
         "axvora_goal_recover" => goal_recover,
@@ -107,14 +134,17 @@ pub fn call(root: &Path, name: &str, arguments: &Value) -> Option<Result<Value>>
         "axvora_task_context" => task_context,
         "axvora_learn_recall" => learn_recall,
         "axvora_collab_status" => collab_status,
+        "axvora_collab_inbox" => collab_inbox,
         "axvora_handoff" => handoff,
         _ => return None,
     };
-    Some(handler(root, arguments))
+    Some(handler(&h, arguments))
 }
 
-fn open(root: &Path) -> Result<Harness> {
-    Harness::open(root)
+fn open(root: &Path, agent: Option<&str>) -> Result<Harness> {
+    let h = Harness::open(root)?;
+    h.set_agent(agent);
+    Ok(h)
 }
 
 fn flag(arguments: &Value, key: &str) -> bool {
@@ -154,6 +184,11 @@ fn goal_summary(goal: &Goal) -> Value {
         "requirements": goal.requirements,
         "lease_owner": goal.lease.as_ref().map(|lease| lease.session.clone()),
         "open_blockers": goal.open_blockers().count(),
+        "latest_checkpoint": goal.checkpoints.last().map(|checkpoint| json!({
+            "id": checkpoint.id,
+            "summary": checkpoint.summary,
+            "created_at": checkpoint.created_at,
+        })),
     })
 }
 
@@ -177,13 +212,12 @@ fn target_goal(h: &Harness, id: Option<&str>) -> Result<Goal> {
         .ok_or_else(|| HarnessError::Usage("no active goal".to_owned()))
 }
 
-fn workspace(root: &Path, _arguments: &Value) -> Result<Value> {
-    let h = open(root)?;
+fn workspace(h: &Harness, _arguments: &Value) -> Result<Value> {
     let snapshot = h.snapshot()?;
-    let goals = crate::goal::list(&h, false)?;
+    let goals = crate::goal::list(h, false)?;
     let identity = h.current_identity()?;
     Ok(json!({
-        "root": root.display().to_string(),
+        "root": h.root().display().to_string(),
         "project": h.config.project,
         "harness_version": env!("CARGO_PKG_VERSION"),
         "session": identity.as_ref().map(|(session, _)| session.clone()),
@@ -196,9 +230,8 @@ fn workspace(root: &Path, _arguments: &Value) -> Result<Value> {
     }))
 }
 
-fn goal_list(root: &Path, arguments: &Value) -> Result<Value> {
-    let h = open(root)?;
-    let goals = crate::goal::list(&h, flag(arguments, "all"))?;
+fn goal_list(h: &Harness, arguments: &Value) -> Result<Value> {
+    let goals = crate::goal::list(h, flag(arguments, "all"))?;
     Ok(json!({
         "goals": goals.iter().take(MAX_ITEMS).map(goal_summary).collect::<Vec<_>>(),
         "count": goals.len(),
@@ -206,19 +239,17 @@ fn goal_list(root: &Path, arguments: &Value) -> Result<Value> {
     }))
 }
 
-fn goal_recover(root: &Path, arguments: &Value) -> Result<Value> {
-    let h = open(root)?;
-    let goal = target_goal(&h, optional(arguments, "id"))?;
-    let actions = crate::goal::recover(&h, &goal.id)?;
+fn goal_recover(h: &Harness, arguments: &Value) -> Result<Value> {
+    let goal = target_goal(h, optional(arguments, "id"))?;
+    let actions = crate::goal::recover(h, &goal.id)?;
     Ok(json!({ "goal": goal_summary(&goal), "actions": actions }))
 }
 
-fn goal_next(root: &Path, arguments: &Value) -> Result<Value> {
-    let h = open(root)?;
-    let goal = target_goal(&h, optional(arguments, "id"))?;
+fn goal_next(h: &Harness, arguments: &Value) -> Result<Value> {
+    let goal = target_goal(h, optional(arguments, "id"))?;
     if flag(arguments, "compose") {
-        let decision = crate::goal::decide_round(&h, &goal.id)?;
-        let prompt = crate::goal::compose(&h, &goal.id)?;
+        let decision = crate::goal::decide_round(h, &goal.id)?;
+        let prompt = crate::goal::compose(h, &goal.id)?;
         return Ok(json!({
             "goal": goal_summary(&decision.goal),
             "continuation": {
@@ -240,7 +271,7 @@ fn goal_next(root: &Path, arguments: &Value) -> Result<Value> {
     let session = h.ensure_session(None)?;
     let snapshot = h.snapshot()?;
     let ready = crate::goal::ready_task(&snapshot, &goal, &session).map(task_summary);
-    let review = crate::goal::review(&h, &goal.id)?;
+    let review = crate::goal::review(h, &goal.id)?;
     Ok(json!({
         "goal": goal_summary(&goal),
         "session": session,
@@ -251,10 +282,9 @@ fn goal_next(root: &Path, arguments: &Value) -> Result<Value> {
     }))
 }
 
-fn task_context(root: &Path, arguments: &Value) -> Result<Value> {
-    let h = open(root)?;
+fn task_context(h: &Harness, arguments: &Value) -> Result<Value> {
     let package = crate::context::assemble_task_context(
-        &h,
+        h,
         optional(arguments, "task"),
         optional(arguments, "profile"),
     )?;
@@ -269,8 +299,7 @@ fn task_context(root: &Path, arguments: &Value) -> Result<Value> {
     }))
 }
 
-fn learn_recall(root: &Path, arguments: &Value) -> Result<Value> {
-    let h = open(root)?;
+fn learn_recall(h: &Harness, arguments: &Value) -> Result<Value> {
     let mut query = crate::learning::RecallQuery {
         text: bounded(optional(arguments, "text").unwrap_or_default(), 500),
         ..crate::learning::RecallQuery::default()
@@ -283,20 +312,24 @@ fn learn_recall(root: &Path, arguments: &Value) -> Result<Value> {
         .get("max_tokens")
         .and_then(Value::as_u64)
         .map(|value| value.clamp(1, 8_000) as usize);
-    let report = crate::learning::recall(&h, &query)?;
+    let report = crate::learning::recall(h, &query)?;
     Ok(serde_json::to_value(report)?)
 }
 
-fn collab_status(root: &Path, _arguments: &Value) -> Result<Value> {
-    let h = open(root)?;
-    crate::collaboration::require_enabled(&h)?;
-    let status = crate::collaboration::coordination::status(&h)?;
+fn collab_status(h: &Harness, _arguments: &Value) -> Result<Value> {
+    crate::collaboration::require_enabled(h)?;
+    let status = crate::collaboration::coordination::status(h)?;
     Ok(serde_json::to_value(status)?)
 }
 
-fn handoff(root: &Path, _arguments: &Value) -> Result<Value> {
-    let h = open(root)?;
-    let text = crate::handoff::render(&h, &[])?;
+fn collab_inbox(h: &Harness, arguments: &Value) -> Result<Value> {
+    let pending =
+        crate::collaboration::messaging::inbox(h, flag(arguments, "all"), flag(arguments, "ack"))?;
+    Ok(serde_json::to_value(pending)?)
+}
+
+fn handoff(h: &Harness, _arguments: &Value) -> Result<Value> {
+    let text = crate::handoff::render(h, &[])?;
     Ok(json!({
         "text": bounded(&text, MAX_TEXT),
         "truncated": text.chars().count() > MAX_TEXT,

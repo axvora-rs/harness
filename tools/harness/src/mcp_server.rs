@@ -18,17 +18,22 @@ use crate::mcp::handle_mcp_message;
 /// Maximum accepted message line (1 MiB).
 pub const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 
-/// One MCP server bound to a project root.
+/// One MCP server bound to a project root and caller identity.
 pub struct HarnessServer<'a> {
     root: &'a Path,
+    agent: Option<&'a str>,
     manifest: CapabilityManifest,
 }
 
 impl<'a> HarnessServer<'a> {
     /// Create a server for `root` advertising `manifest`.
     #[must_use]
-    pub fn new(root: &'a Path, manifest: CapabilityManifest) -> Self {
-        Self { root, manifest }
+    pub fn new(root: &'a Path, agent: Option<&'a str>, manifest: CapabilityManifest) -> Self {
+        Self {
+            root,
+            agent,
+            manifest,
+        }
     }
 
     /// Handle one message line. `None` means a notification (no response).
@@ -73,7 +78,7 @@ impl<'a> HarnessServer<'a> {
             .get("arguments")
             .cloned()
             .unwrap_or_else(|| json!({}));
-        let result = crate::mcp_harness_tools::call(self.root, name, &arguments)?;
+        let result = crate::mcp_harness_tools::call(self.root, self.agent, name, &arguments)?;
         Some(match result {
             Ok(value) => tool_result(&id, value, false),
             Err(error) => tool_result(&id, json!({ "error": error.to_string() }), true),
@@ -106,11 +111,12 @@ fn tool_result(id: &Value, structured: Value, is_error: bool) -> String {
 /// Serve MCP on `reader`/`writer` until EOF.
 pub fn serve_stdio<R: BufRead, W: Write>(
     root: &Path,
+    agent: Option<&str>,
     manifest: CapabilityManifest,
     mut reader: R,
     mut writer: W,
 ) -> io::Result<()> {
-    let server = HarnessServer::new(root, manifest);
+    let server = HarnessServer::new(root, agent, manifest);
     while let Some((line, truncated)) = read_line_bounded(&mut reader, MAX_MESSAGE_BYTES)? {
         if line.trim().is_empty() {
             continue;
@@ -184,6 +190,7 @@ mod tests {
         let mut output = Vec::new();
         serve_stdio(
             Path::new("."),
+            None,
             manifest(),
             Cursor::new(input.as_bytes()),
             &mut output,
@@ -258,10 +265,27 @@ mod tests {
     }
 
     #[test]
+    fn tool_catalog_is_bounded() {
+        let mut tools = crate::mcp::advertised_tools();
+        tools.extend(crate::mcp_harness_tools::tools());
+        assert_eq!(
+            tools.len(),
+            30,
+            "tool surface changed; audit it deliberately"
+        );
+        let bytes = serde_json::to_vec(&tools).expect("catalog").len();
+        assert!(
+            bytes < 12 * 1024,
+            "tool catalog is {bytes} bytes; keep schemas compact"
+        );
+    }
+
+    #[test]
     fn harness_tool_errors_are_in_band() {
         let mut output = Vec::new();
         serve_stdio(
             Path::new("."),
+            None,
             manifest(),
             Cursor::new(
                 br#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"axvora_goal_next","arguments":{}}}"#.as_slice(),

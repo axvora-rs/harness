@@ -284,6 +284,8 @@ const PUBLIC_MODULES: &[&str] = &[
     "inference",
     "learning",
     "mcp",
+    "mcp_harness_goals",
+    "mcp_harness_tasks",
     "mcp_harness_tools",
     "mcp_http",
     "mcp_server",

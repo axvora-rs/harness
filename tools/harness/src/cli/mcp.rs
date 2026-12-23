@@ -7,8 +7,10 @@ use crate::store::Harness;
 pub fn serve(h: &Harness) -> Result<()> {
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
+    let agent = h.agent_name();
     crate::mcp_server::serve_stdio(
         h.root(),
+        agent.as_deref(),
         crate::mcp_server::manifest(),
         stdin.lock(),
         stdout.lock(),

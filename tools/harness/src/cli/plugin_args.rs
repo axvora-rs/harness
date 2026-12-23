@@ -127,4 +127,14 @@ pub enum PluginCommand {
         #[arg(value_enum)]
         client: PluginClientArg,
     },
+    /// Safely roll back an installation by removing only AXVORA-owned changes.
+    Rollback {
+        #[arg(value_enum)]
+        client: PluginClientArg,
+    },
+    /// Check installation, configuration, MCP availability, and project state.
+    Doctor {
+        #[arg(value_enum)]
+        client: PluginClientArg,
+    },
 }

@@ -85,6 +85,8 @@ pub fn package_command(root: &Path, command: PluginCommand, json: bool) -> Resul
         PluginCommand::Update { client } => install(root, client, true, json),
         PluginCommand::Status { client } => status(root, client, json),
         PluginCommand::Uninstall { client } => uninstall(root, client, json),
+        PluginCommand::Rollback { client } => rollback(root, client, json),
+        PluginCommand::Doctor { client } => doctor(root, client, json),
         // Negotiation and hooks are handled before the session is opened.
         PluginCommand::Negotiate { .. } | PluginCommand::Hook { .. } => Ok(()),
     }
@@ -119,6 +121,7 @@ fn status(root: &Path, client: PluginClientArg, json: bool) -> Result<()> {
             "installed": report.installed,
             "configured": report.configured,
             "mcp_available": report.mcp_available,
+            "rollback_available": report.rollback_available,
             "version": report.version,
             "config": report.config,
             "files": report.files.iter().map(|file| serde_json::json!({
@@ -144,6 +147,9 @@ fn status(root: &Path, client: PluginClientArg, json: bool) -> Result<()> {
         println!(
             "  warning: this build lacks the mcp feature; the configured MCP server cannot start"
         );
+    }
+    if report.rollback_available {
+        println!("  rollback snapshot available");
     }
     for file in &report.files {
         println!(
@@ -182,6 +188,68 @@ fn uninstall(root: &Path, client: PluginClientArg, json: bool) -> Result<()> {
         }
     );
     Ok(())
+}
+
+fn rollback(root: &Path, client: PluginClientArg, json: bool) -> Result<()> {
+    let report = plugin_package::rollback(root, client.into())?;
+    if json {
+        return print_json(&serde_json::json!({
+            "client": report.client.to_string(),
+            "config": report.config,
+            "restored_files": report.restored_files,
+            "removed_files": report.removed_files,
+        }));
+    }
+    println!(
+        "rolled back axvora plugin for {} ({} restored, {} removed)",
+        report.client,
+        report.restored_files.len(),
+        report.removed_files.len()
+    );
+    Ok(())
+}
+
+fn doctor(root: &Path, client: PluginClientArg, json: bool) -> Result<()> {
+    let status = plugin_package::status(root, client.into())?;
+    let checks = [
+        ("project-initialized", root.join(".harness").is_dir()),
+        ("plugin-files-current", status.installed),
+        ("client-configured", status.configured),
+        ("mcp-server-available", status.mcp_available),
+    ];
+    let healthy = checks.iter().all(|(_, passed)| *passed);
+    if json {
+        print_json(&serde_json::json!({
+            "client": status.client.to_string(),
+            "healthy": healthy,
+            "config": status.config,
+            "version": status.version,
+            "checks": checks.iter().map(|(name, passed)| serde_json::json!({
+                "name": name,
+                "passed": passed,
+            })).collect::<Vec<_>>(),
+        }))?;
+    } else {
+        println!(
+            "{}: {}",
+            status.client,
+            if healthy {
+                "healthy"
+            } else {
+                "attention needed"
+            }
+        );
+        for (name, passed) in checks {
+            println!("  {} {name}", if passed { "ok  " } else { "fail" });
+        }
+    }
+    if healthy {
+        Ok(())
+    } else {
+        Err(HarnessError::Refused(
+            "plugin doctor found failing checks".to_owned(),
+        ))
+    }
 }
 
 /// Execute `plugin negotiate`: policy-check, spawn, negotiate, report.
