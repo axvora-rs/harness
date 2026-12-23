@@ -50,7 +50,7 @@ pub(super) fn scenario_failed_gate() -> Result<(bool, String)> {
     let h = fixture.h()?;
     tasks::sync(&h)?;
     let status = drive_to_verified(&h, "T-A")?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let verified = snapshot
         .tasks
         .by_id("T-A")
@@ -105,7 +105,7 @@ pub(super) fn scenario_interrupted() -> Result<(bool, String)> {
     let h = fixture.h()?;
     tasks::sync(&h)?;
     tasks::start(&h, Some("T-A"))?;
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         if let Some(task) = snapshot.tasks.by_id_mut("T-A")
             && let Some(lease) = &mut task.lease
         {
@@ -114,7 +114,7 @@ pub(super) fn scenario_interrupted() -> Result<(bool, String)> {
         Ok(())
     })?;
     let recovered = h.recover_expired_lease()?;
-    let task = h.snapshot()?.tasks.by_id("T-A").cloned();
+    let task = h.snapshot_full()?.tasks.by_id("T-A").cloned();
     let status = task.as_ref().map(|task| task.status);
     check(
         recovered.as_deref() == Some("T-A") && status == Some(crate::model::TaskStatus::Ready),
@@ -132,7 +132,7 @@ pub(super) fn scenario_corrupted_state() -> Result<(bool, String)> {
     h.ensure_session(None)?;
     let state_path = h.harness_dir().join("state.json");
     fs::write(&state_path, "{ this is not json")?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let recovered = h
         .take_warnings()
         .iter()
@@ -176,7 +176,7 @@ pub(super) fn scenario_blocked_independent() -> Result<(bool, String)> {
     let h = fixture.h()?;
     tasks::sync(&h)?;
     tasks::block(&h, Some("T-A"), BlockerKind::External, "scenario blocker")?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let requirements = h.requirements()?;
     let next = graph::next_ready(&snapshot.tasks, &requirements).map(|task| task.id.clone());
     check(

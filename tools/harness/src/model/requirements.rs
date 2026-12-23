@@ -126,9 +126,6 @@ pub struct Requirement {
     pub docs: Vec<String>,
     #[serde(default)]
     pub tags: Vec<String>,
-    /// AXVORA capability ids used by this requirement.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub capabilities: Vec<String>,
     #[serde(default)]
     pub gates: Vec<String>,
     #[serde(default)]
@@ -150,6 +147,29 @@ pub struct RequirementsFile {
     pub schema: u32,
     #[serde(default)]
     pub requirements: Vec<Requirement>,
+}
+
+impl Requirement {
+    const CAP_PREFIX: &'static str = "capability:";
+
+    /// Capability ids encoded in tags for SemVer-stable storage.
+    pub fn capabilities(&self) -> Vec<String> {
+        self.tags
+            .iter()
+            .filter_map(|tag| tag.strip_prefix(Self::CAP_PREFIX).map(str::to_owned))
+            .collect()
+    }
+
+    /// Replace encoded capability tags while preserving other tags.
+    pub fn set_capabilities(&mut self, capabilities: Vec<String>) {
+        self.tags
+            .retain(|tag| !tag.starts_with(Self::CAP_PREFIX));
+        self.tags.extend(
+            capabilities
+                .into_iter()
+                .map(|cap| format!("{}{cap}", Self::CAP_PREFIX)),
+        );
+    }
 }
 
 impl RequirementsFile {

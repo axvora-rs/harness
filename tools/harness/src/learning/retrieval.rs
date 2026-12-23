@@ -76,10 +76,10 @@ pub fn recall(h: &Harness, query: &RecallQuery) -> Result<RecallReport> {
         .unwrap_or_else(|| detect_current_version(h));
     let max_results = query
         .max_results
-        .unwrap_or(h.config.learning.retrieval_max_results);
+        .unwrap_or(h.config_file.learning.retrieval_max_results);
     let max_tokens = query
         .max_tokens
-        .unwrap_or(h.config.learning.retrieval_max_tokens);
+        .unwrap_or(h.config_file.learning.retrieval_max_tokens);
     let states: BTreeSet<LifecycleState> = if query.include_states.is_empty() {
         [LifecycleState::Active].into_iter().collect()
     } else {
@@ -178,7 +178,7 @@ pub fn recall(h: &Harness, query: &RecallQuery) -> Result<RecallReport> {
             };
         signals.insert("evidence_quality".to_owned(), evidence_quality);
         let age = age_days(&artifact.updated_at, &now).unwrap_or(0);
-        let stale_after = h.config.learning.stale_after_days as i64;
+        let stale_after = h.config_file.learning.stale_after_days as i64;
         signals.insert(
             "freshness".to_owned(),
             if age <= 7 {
@@ -263,7 +263,7 @@ pub fn feedback(
     success: bool,
     tokens_saved: u64,
 ) -> Result<String> {
-    let cap = h.config.learning.retrieval_max_tokens as u64;
+    let cap = h.config_file.learning.retrieval_max_tokens as u64;
     let requested = tokens_saved;
     let tokens_saved = tokens_saved.min(cap);
     h.with_exclusive_lock(|| {

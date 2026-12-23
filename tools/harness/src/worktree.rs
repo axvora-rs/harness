@@ -11,7 +11,7 @@ use crate::store::Harness;
 /// are shared state and are excluded from the cleanliness check.
 pub fn create(h: &Harness, task_id: &str) -> Result<PathBuf> {
     let session = h.current_session_id()?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let task = snapshot
         .tasks
         .by_id(task_id)
@@ -61,7 +61,7 @@ pub fn create(h: &Harness, task_id: &str) -> Result<PathBuf> {
         )));
     }
     let stored_path = path.to_string_lossy().into_owned();
-    let update = h.mutate(|snapshot| {
+    let update = h.mutate_full(|snapshot| {
         let task = snapshot
             .tasks
             .by_id_mut(task_id)

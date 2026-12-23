@@ -214,7 +214,7 @@ pub fn write_artifacts(h: &Harness, store: &mut ArtifactStore) -> Result<()> {
 
 /// Insert an experience, deduplicated by fingerprint and bounded by config.
 pub fn insert_experience(h: &Harness, experience: Experience) -> Result<InsertOutcome> {
-    let config = &h.config.learning;
+    let config = &h.config_file.learning;
     config.validate()?;
     let mut store = read_experiences(h)?;
     if let Some(existing) = store.by_fingerprint(&experience.fingerprint) {
@@ -242,7 +242,7 @@ pub fn insert_artifacts(
     h: &Harness,
     artifacts: Vec<KnowledgeArtifact>,
 ) -> Result<Vec<InsertOutcome>> {
-    let config = &h.config.learning;
+    let config = &h.config_file.learning;
     config.validate()?;
     let mut store = read_artifacts(h)?;
     let mut outcomes = Vec::with_capacity(artifacts.len());
@@ -283,7 +283,7 @@ fn prune_history(h: &Harness, artifact_id: &str) -> Result<()> {
     if !dir.is_dir() {
         return Ok(());
     }
-    let keep = h.config.learning.curator_max_history;
+    let keep = h.config_file.learning.curator_max_history;
     let mut revisions: Vec<(u64, PathBuf)> = fs::read_dir(&dir)?
         .filter_map(|entry| entry.ok())
         .filter_map(|entry| {

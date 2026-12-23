@@ -17,7 +17,7 @@ pub fn render(
     requirement: Option<&Requirement>,
     heading: &str,
 ) -> Result<Option<String>> {
-    if !h.config.collaboration.enabled {
+    if !h.config_file.collaboration.enabled {
         return Ok(None);
     }
     let status = coordination::status(h)?;

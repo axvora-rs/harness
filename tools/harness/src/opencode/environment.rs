@@ -104,7 +104,7 @@ pub(super) fn configure_environment(
     config: &OpenCodeConfig,
     host: &HostEnvironment,
 ) -> Result<PathBuf, OpenCodeError> {
-    let external = config.data_policy == Some(OpenCodeDataPolicy::ExternalAuthorized);
+    let external = config.uses_external_provider();
     if !external {
         ensure_no_system_configuration()?;
     }
@@ -138,28 +138,23 @@ fn prepare_document(
         scope = scope.with_agent(agent.clone());
     }
 
-    let (provider_id, provider_name, provider_prefix, endpoint) = match config.data_policy {
-        Some(OpenCodeDataPolicy::LocalOllama) => (
-            "ollama",
-            "Ollama",
-            "ollama/".to_owned(),
-            Some(config.endpoint.as_str()),
-        ),
-        Some(OpenCodeDataPolicy::LocalUnsloth) => (
-            "unsloth",
-            "Unsloth",
-            "unsloth/".to_owned(),
-            Some(config.endpoint.as_str()),
-        ),
-        Some(OpenCodeDataPolicy::ExternalAuthorized) => {
-            let provider = config
-                .external_provider
-                .as_deref()
-                .ok_or(OpenCodeError::InvalidConfig)?;
-            (provider, provider, format!("{provider}/"), None)
-        }
-        None => return Err(OpenCodeError::InvalidConfig),
-    };
+    let (provider_id, provider_name, provider_prefix, endpoint) =
+        match (config.data_policy, config.external_provider.as_deref()) {
+            (Some(OpenCodeDataPolicy::LocalOllama), None) => (
+                "ollama",
+                "Ollama",
+                "ollama/".to_owned(),
+                Some(config.endpoint.as_str()),
+            ),
+            (Some(OpenCodeDataPolicy::LocalUnsloth), None) => (
+                "unsloth",
+                "Unsloth",
+                "unsloth/".to_owned(),
+                Some(config.endpoint.as_str()),
+            ),
+            (None, Some(provider)) => (provider, provider, format!("{provider}/"), None),
+            _ => return Err(OpenCodeError::InvalidConfig),
+        };
     let model_id = config
         .model
         .strip_prefix(provider_prefix.as_str())

@@ -13,8 +13,8 @@ use serde::de::DeserializeOwned;
 
 use crate::error::{HarnessError, Result};
 use crate::model::{
-    BlockersFile, GatesFile, HarnessConfig, LessonsFile, RequirementsFile, SkillLock, StateFile,
-    TasksFile,
+    BlockersFile, GatesFile, HarnessConfig, HarnessConfigFile, LessonsFile, RequirementsFile,
+    SkillLock, StateDocument, StateFile, TasksFile,
 };
 
 /// Lowercase hex SHA-256 digest.
@@ -24,6 +24,7 @@ mod session;
 mod time;
 
 pub use init::{InitReport, init};
+// EngineSnapshot is defined below and used crate-wide.
 use io::hostname;
 pub(crate) use io::lock_is_stale;
 pub(crate) use io::{backup_path, parse_json_file, write_atomic, write_replace};
@@ -34,6 +35,8 @@ pub use time::{compact_now, now_rfc3339, parse_timestamp, plus_seconds, sha256_h
 pub struct Harness {
     pub root: PathBuf,
     pub config: HarnessConfig,
+    /// Full on-disk configuration including additive 0.2.1 sections.
+    pub(crate) config_file: HarnessConfigFile,
     warnings: RefCell<Vec<String>>,
     current_agent: RefCell<Option<String>>,
 }
@@ -55,10 +58,12 @@ impl Harness {
             )));
         }
         let text = fs::read_to_string(&config_path)?;
-        let config: HarnessConfig = toml::from_str(&text)?;
+        let config_file: HarnessConfigFile = toml::from_str(&text)?;
+        let config = config_file.to_public();
         Ok(Self {
             root,
             config,
+            config_file,
             warnings: RefCell::new(Vec::new()),
             current_agent: RefCell::new(None),
         })
@@ -156,14 +161,19 @@ impl Harness {
 
     /// Load tasks, state, and blockers as one consistent snapshot.
     pub fn snapshot(&self) -> Result<Snapshot> {
+        Ok(self.snapshot_full()?.to_public())
+    }
+
+    /// Full snapshot including additive state sections.
+    pub(crate) fn snapshot_full(&self) -> Result<EngineSnapshot> {
         self.with_lock(|| {
             self.recover_snapshot_journal()?;
             self.snapshot_unlocked()
         })
     }
 
-    fn snapshot_unlocked(&self) -> Result<Snapshot> {
-        Ok(Snapshot {
+    fn snapshot_unlocked(&self) -> Result<EngineSnapshot> {
+        Ok(EngineSnapshot {
             tasks: self.read_json("tasks.json")?,
             state: self.read_json("state.json")?,
             blockers: self.read_json("blockers.json")?,
@@ -182,6 +192,21 @@ impl Harness {
     /// Acquire the harness lock, apply `change`, and atomically persist all
     /// mutable documents. Retries when another process or thread holds it.
     pub fn mutate<R>(&self, change: impl FnOnce(&mut Snapshot) -> Result<R>) -> Result<R> {
+        self.mutate_full(|engine| {
+            let mut public = engine.to_public();
+            let result = change(&mut public)?;
+            engine.tasks = public.tasks;
+            engine.state.core = public.state;
+            engine.blockers = public.blockers;
+            Ok(result)
+        })
+    }
+
+    /// Mutate the full snapshot including additive state sections.
+    pub(crate) fn mutate_full<R>(
+        &self,
+        change: impl FnOnce(&mut EngineSnapshot) -> Result<R>,
+    ) -> Result<R> {
         self.with_lock(|| {
             self.recover_snapshot_journal()?;
             let mut snapshot = self.snapshot_unlocked()?;
@@ -195,7 +220,7 @@ impl Harness {
         })
     }
 
-    fn commit_snapshot(&self, snapshot: &Snapshot) -> Result<()> {
+    fn commit_snapshot(&self, snapshot: &EngineSnapshot) -> Result<()> {
         let files = [
             ("tasks.json", serde_json::to_vec_pretty(&snapshot.tasks)?),
             ("state.json", serde_json::to_vec_pretty(&snapshot.state)?),
@@ -330,6 +355,28 @@ pub struct Snapshot {
     pub tasks: TasksFile,
     pub state: StateFile,
     pub blockers: BlockersFile,
+}
+
+/// Full mutable snapshot including additive state sections.
+#[derive(Clone, Debug)]
+pub struct EngineSnapshot {
+    pub tasks: TasksFile,
+    pub state: StateDocument,
+    pub blockers: BlockersFile,
+}
+
+impl EngineSnapshot {
+    pub fn to_public(&self) -> Snapshot {
+        Snapshot {
+            tasks: self.tasks.clone(),
+            state: self.state.to_public(),
+            blockers: self.blockers.clone(),
+        }
+    }
+
+    pub fn open_blockers(&self) -> impl Iterator<Item = &crate::model::Blocker> {
+        self.blockers.open()
+    }
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]

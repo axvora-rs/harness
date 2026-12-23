@@ -1,16 +1,12 @@
 use clap::Subcommand;
 
-/// Context Engine subcommands.
+/// Context Engine subcommands (0.2.0 public shape).
 #[derive(Subcommand, Debug)]
 pub enum ContextAction {
     /// Initialize context engine state and directories.
     Init,
     /// Build or re-index code and documentation.
-    Index {
-        /// Also (re)build the optional embedding index for semantic reranking.
-        #[arg(long)]
-        embeddings: bool,
-    },
+    Index,
     /// Incrementally update indexes based on git-diff and file hashes.
     Update,
     /// Show context engine status, index freshness, and graph scale.
@@ -20,9 +16,6 @@ pub enum ContextAction {
         query: String,
         #[arg(long, default_value_t = 10)]
         limit: usize,
-        /// Rerank results with the embedding index (requires the ollama build).
-        #[arg(long)]
-        semantic: bool,
     },
     /// Generate a token-budgeted repository map (LOD 0-4).
     Map {
@@ -53,17 +46,56 @@ pub enum ContextAction {
     Evaluate,
 }
 
+
+/// Full context CLI actions used by the binary (includes additive flags).
+#[derive(Subcommand, Debug)]
+pub enum AppContextAction {
+    Init,
+    Index {
+        #[arg(long)]
+        embeddings: bool,
+    },
+    Update,
+    Status,
+    Query {
+        query: String,
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+        #[arg(long)]
+        semantic: bool,
+    },
+    Map {
+        #[arg(default_value_t = 2)]
+        lod: u8,
+    },
+    Impact {
+        target: String,
+        #[arg(long, default_value_t = 2)]
+        depth: usize,
+    },
+    Task {
+        task: Option<String>,
+        #[arg(long)]
+        profile: Option<String>,
+    },
+    Compact,
+    Usage,
+    Benchmark,
+    Doctor,
+    Evaluate,
+}
+
 use super::{Harness, HarnessError, Result, print_json};
 
 pub(super) fn dispatch(
     h: &Harness,
-    action: Option<ContextAction>,
+    action: Option<AppContextAction>,
     task: Option<String>,
     profile: Option<String>,
     json: bool,
 ) -> Result<()> {
     match action {
-        Some(ContextAction::Init) => {
+        Some(AppContextAction::Init) => {
             let msg = crate::context::init(h.root())?;
             if json {
                 print_json(&serde_json::json!({ "status": "ok", "message": msg }))?;
@@ -71,7 +103,7 @@ pub(super) fn dispatch(
                 println!("{msg}");
             }
         }
-        Some(ContextAction::Index { embeddings }) => {
+        Some(AppContextAction::Index { embeddings }) => {
             let summary = crate::context::index_all(h.root())?;
             if json {
                 print_json(&summary)?;
@@ -87,7 +119,7 @@ pub(super) fn dispatch(
                 );
             }
             if embeddings {
-                let cfg = crate::context::load_config(h.root())?;
+                let cfg = crate::context::load_config_file(h.root())?;
                 let update = crate::context::update_embedding_index(
                     h.root(),
                     &cfg.embeddings.model,
@@ -106,7 +138,7 @@ pub(super) fn dispatch(
                 }
             }
         }
-        Some(ContextAction::Update) => {
+        Some(AppContextAction::Update) => {
             let summary = crate::context::update_incremental(h.root())?;
             if json {
                 print_json(&summary)?;
@@ -119,7 +151,7 @@ pub(super) fn dispatch(
                 println!("  Total symbols: {}", summary.total_symbols);
             }
         }
-        Some(ContextAction::Status) => {
+        Some(AppContextAction::Status) => {
             let status = crate::context::status(h.root())?;
             if json {
                 print_json(&status)?;
@@ -155,12 +187,12 @@ pub(super) fn dispatch(
                 );
             }
         }
-        Some(ContextAction::Query {
+        Some(AppContextAction::Query {
             query,
             limit,
             semantic: semantic_query,
         }) => {
-            let cfg = crate::context::load_config(h.root())?;
+            let cfg = crate::context::load_config_file(h.root())?;
             let semantic = crate::context::SemanticIndex::load(h.root())?;
             let doc_idx = crate::context::DocIndex::load(h.root())?;
             let graph =
@@ -196,13 +228,12 @@ pub(super) fn dispatch(
                 }
                 _ => None,
             };
-            let retriever = match (embedding_index.as_ref(), query_vector.as_deref()) {
-                (Some(index), Some(vector)) => {
-                    retriever.with_embedding(index, vector, cfg.embeddings.weight)
-                }
-                _ => retriever,
+            let results = match (embedding_index.as_ref(), query_vector.as_deref()) {
+                (Some(index), Some(vector)) => retriever
+                    .with_embedding(index, vector, cfg.embeddings.weight)
+                    .query(&query, limit),
+                _ => retriever.query(&query, limit),
             };
-            let results = retriever.query(&query, limit);
 
             if json {
                 print_json(&results)?;
@@ -226,7 +257,7 @@ pub(super) fn dispatch(
                 }
             }
         }
-        Some(ContextAction::Map { lod }) => {
+        Some(AppContextAction::Map { lod }) => {
             let cfg = crate::context::load_config(h.root())?;
             let semantic = crate::context::SemanticIndex::load(h.root())?.ok_or_else(|| {
                 HarnessError::State(
@@ -254,7 +285,7 @@ pub(super) fn dispatch(
                 );
             }
         }
-        Some(ContextAction::Impact { target, depth }) => {
+        Some(AppContextAction::Impact { target, depth }) => {
             let cfg = crate::context::load_config(h.root())?;
             let graph = crate::context::KnowledgeGraph::load(h.root(), &cfg.graph.graph_path)?;
             let impact = graph.impact_analysis(&target, depth);
@@ -275,7 +306,7 @@ pub(super) fn dispatch(
                 }
             }
         }
-        Some(ContextAction::Task { task, profile }) => {
+        Some(AppContextAction::Task { task, profile }) => {
             let target_task = task.as_deref();
             let prof = profile.as_deref();
             let pkg = crate::context::assemble_task_context(h, target_task, prof)?;
@@ -289,7 +320,7 @@ pub(super) fn dispatch(
                 );
             }
         }
-        Some(ContextAction::Compact) => {
+        Some(AppContextAction::Compact) => {
             let compacted = crate::context::compact_session(h)?;
             if json {
                 print_json(&serde_json::json!({ "status": "ok", "compacted": compacted }))?;
@@ -298,7 +329,7 @@ pub(super) fn dispatch(
                 println!("Session compacted and persisted to .harness/context/memory/.");
             }
         }
-        Some(ContextAction::Usage) => {
+        Some(AppContextAction::Usage) => {
             let analytics = crate::context::UsageAnalytics::load(h.root())?;
             if json {
                 print_json(&analytics)?;
@@ -306,7 +337,7 @@ pub(super) fn dispatch(
                 println!("{}", analytics.render_report());
             }
         }
-        Some(ContextAction::Benchmark) => {
+        Some(AppContextAction::Benchmark) => {
             let report = crate::context::run_benchmarks(h.root())?;
             if json {
                 print_json(&report)?;
@@ -349,7 +380,7 @@ pub(super) fn dispatch(
                 }
             }
         }
-        Some(ContextAction::Doctor) => {
+        Some(AppContextAction::Doctor) => {
             let report = crate::context::run_doctor(h.root())?;
             if json {
                 print_json(&report)?;
@@ -371,7 +402,7 @@ pub(super) fn dispatch(
                 }
             }
         }
-        Some(ContextAction::Evaluate) => {
+        Some(AppContextAction::Evaluate) => {
             let report = crate::context::run_benchmarks(h.root())?;
             if json {
                 print_json(&report)?;

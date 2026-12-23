@@ -28,7 +28,7 @@ use std::path::Path;
 pub use analytics::{UsageAnalytics, UsageEvent};
 pub use benchmark::{ContextBenchmarkReport, run_benchmarks};
 pub use budget::{BudgetCategory, BudgetTracker, estimate_tokens};
-pub use config::{ContextConfig, ContextProfile, RepoMapBudgets, load_config};
+pub use config::{ContextConfig, ContextConfigFile, ContextProfile, RepoMapBudgets, load_config, load_config_file};
 pub use doc_index::{DocIndex, DocMatch, build_doc_index};
 pub use doctor::{ContextDoctorReport, run_doctor};
 pub use embedding::{
@@ -43,7 +43,9 @@ pub use retrieval::{HybridResult, HybridRetriever};
 pub use rtk::{CommandOptimizationReport, execute_optimized, which_rtk};
 pub use semantic::{SemanticIndex, SemanticSymbol, SymbolKind, build_semantic_index};
 pub use skills::{SkillCatalog, SkillMetadata};
-pub use task_context::{TaskContextPackage, assemble_task_context};
+pub use task_context::{
+    TaskContextDetails, TaskContextPackage, assemble_task_context, assemble_task_context_detailed,
+};
 
 use crate::error::{HarnessError, Result};
 use crate::model::Requirement;

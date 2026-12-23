@@ -35,7 +35,7 @@ pub struct CuratorOptions {
 /// Run one deterministic curation pass.
 pub fn run(h: &Harness, options: CuratorOptions) -> Result<CuratorReport> {
     h.with_exclusive_lock(|| {
-        let config = &h.config.learning;
+        let config = &h.config_file.learning;
         config.validate()?;
         let now = options.now.clone().unwrap_or_else(now_rfc3339);
         let current_version = options

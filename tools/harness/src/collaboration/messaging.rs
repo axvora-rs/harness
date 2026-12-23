@@ -68,7 +68,7 @@ pub fn send(
 ) -> Result<String> {
     require_enabled(h)?;
     let identity = identity(h)?;
-    let config = &h.config.collaboration;
+    let config = &h.config_file.collaboration;
     let subject = clean(subject, 200, "subject")?;
     if subject.is_empty() {
         return Err(HarnessError::Usage("subject is empty".to_owned()));
@@ -83,7 +83,7 @@ pub fn send(
     }
     let max_records = config.max_records;
     let cutoff = retention_cutoff(config.retention_days);
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         validate_recipient(&snapshot.state, &to, &identity)?;
         let now = now_rfc3339();
         let state = &mut snapshot.state.collaboration;
@@ -120,14 +120,14 @@ pub fn send(
 pub fn inbox(h: &Harness, include_read: bool, ack: bool) -> Result<Vec<PendingMessage>> {
     require_enabled(h)?;
     let identity = identity(h)?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let pending: Vec<PendingMessage> = snapshot
         .state
         .collaboration
         .pending_for(&identity.session, &identity.agent)
         .into_iter()
         .filter(|pending| include_read || !pending.read)
-        .take(h.config.collaboration.inbox_limit)
+        .take(h.config_file.collaboration.inbox_limit)
         .collect();
     if ack && !pending.is_empty() {
         let ids: Vec<String> = pending
@@ -146,9 +146,9 @@ pub fn ack_messages(h: &Harness, ids: &[String]) -> Result<usize> {
         return Ok(0);
     }
     let identity = identity(h)?;
-    let max_records = h.config.collaboration.max_records;
-    let cutoff = retention_cutoff(h.config.collaboration.retention_days);
-    h.mutate(|snapshot| {
+    let max_records = h.config_file.collaboration.max_records;
+    let cutoff = retention_cutoff(h.config_file.collaboration.retention_days);
+    h.mutate_full(|snapshot| {
         let pending_ids: Vec<String> = snapshot
             .state
             .collaboration
@@ -185,9 +185,9 @@ pub fn ack_messages(h: &Harness, ids: &[String]) -> Result<usize> {
 pub fn mark_read(h: &Harness, ids: &[String]) -> Result<usize> {
     require_enabled(h)?;
     let identity = identity(h)?;
-    let max_records = h.config.collaboration.max_records;
-    let cutoff = retention_cutoff(h.config.collaboration.retention_days);
-    h.mutate(|snapshot| {
+    let max_records = h.config_file.collaboration.max_records;
+    let cutoff = retention_cutoff(h.config_file.collaboration.retention_days);
+    h.mutate_full(|snapshot| {
         let pending_ids: Vec<String> = snapshot
             .state
             .collaboration
@@ -227,7 +227,7 @@ pub struct Peer {
 }
 
 pub fn peers(h: &Harness) -> Result<Vec<Peer>> {
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let now = now_rfc3339();
     let mut peers: Vec<Peer> = snapshot
         .state
@@ -238,7 +238,7 @@ pub fn peers(h: &Harness) -> Result<Vec<Peer>> {
                 .and_then(|seen| crate::store::parse_timestamp(&now).map(|now| (seen, now)))
                 .is_some_and(|(seen, now)| {
                     now.as_second() - seen.as_second()
-                        > h.config.collaboration.presence_stale_secs as i64
+                        > h.config_file.collaboration.presence_stale_secs as i64
                 });
             Peer {
                 agent: info.agent.clone().unwrap_or_else(|| "unknown".to_owned()),

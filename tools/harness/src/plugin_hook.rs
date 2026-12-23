@@ -161,7 +161,7 @@ fn session_context(h: &Harness) -> Result<Option<String>> {
         )));
     }
     let session = current_session(h)?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let mut text = format!(
         "[axvora] workspace `{}`; {} active goal(s).",
         h.config.project,
@@ -209,7 +209,7 @@ fn stop_context(h: &Harness) -> Result<Option<String>> {
         return Ok(None);
     };
     let session = current_session(h)?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let next = crate::goal::ready_task(&snapshot, goal, &session)
         .map(|task| {
             format!(
@@ -220,7 +220,7 @@ fn stop_context(h: &Harness) -> Result<Option<String>> {
             )
         })
         .unwrap_or_else(|| "no ready task".to_owned());
-    let authority = h.config.goals.continuation_authority;
+    let authority = h.config_file.goals.continuation_authority;
     let authority_note = match authority {
         ContinuationAuthority::External => {
             "continuation authority: external (the native runtime owns the loop)"

@@ -30,7 +30,6 @@ fn external(root: &Path) -> OpenCodeConfig {
         .with_binary("/bin/true")
         .with_project_root(root)
         .with_model("acme/model-1")
-        .with_data_policy(OpenCodeDataPolicy::ExternalAuthorized)
         .with_external_provider("acme")
 }
 

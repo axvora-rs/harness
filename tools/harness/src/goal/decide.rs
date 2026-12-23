@@ -27,8 +27,8 @@ pub struct DecisionReport {
 /// Evaluate whether this session should continue the goal.
 pub fn decide(h: &Harness, id: &str) -> Result<DecisionReport> {
     let session = h.ensure_session(None)?;
-    let config = h.config.goals.clone();
-    h.mutate(|snapshot| {
+    let config = h.config_file.goals.clone();
+    h.mutate_full(|snapshot| {
         let goal = goal_ref(snapshot, id)?.clone();
         let now = crate::store::now_rfc3339();
         let pending_interaction = pending_interaction(snapshot, &session);
@@ -99,7 +99,7 @@ pub fn decide(h: &Harness, id: &str) -> Result<DecisionReport> {
 }
 
 /// Unread request or decision mail counts as pending interaction.
-fn pending_interaction(snapshot: &crate::store::Snapshot, session: &str) -> bool {
+fn pending_interaction(snapshot: &crate::store::EngineSnapshot, session: &str) -> bool {
     let agent = snapshot
         .state
         .sessions
@@ -123,7 +123,7 @@ fn pending_interaction(snapshot: &crate::store::Snapshot, session: &str) -> bool
 
 /// Run the deterministic completion audit for one goal.
 pub fn verify(h: &Harness, id: &str) -> Result<CompletionReport> {
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let goal = goal_ref(&snapshot, id)?.clone();
     completion::evaluate(h, &goal, &snapshot)
 }
@@ -133,7 +133,7 @@ pub fn verify(h: &Harness, id: &str) -> Result<CompletionReport> {
 /// The audit runs outside the lock; the commit is fenced on `updated_at` so a
 /// concurrent revision cannot be completed with stale evidence.
 pub fn complete(h: &Harness, id: &str, actor: &str) -> Result<CompletionReport> {
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let goal = goal_ref(&snapshot, id)?.clone();
     if goal.status != GoalStatus::Verifying {
         return Err(HarnessError::Refused(format!(
@@ -151,7 +151,7 @@ pub fn complete(h: &Harness, id: &str, actor: &str) -> Result<CompletionReport> 
         )));
     }
     let expected = goal.updated_at.clone();
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         if goal.updated_at != expected {
             return Err(HarnessError::Refused(format!(

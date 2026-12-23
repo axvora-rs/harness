@@ -120,7 +120,7 @@ pub fn run(h: &Harness) -> Result<DoctorReport> {
         }
     };
 
-    let snapshot = match h.snapshot() {
+    let snapshot = match h.snapshot_full() {
         Ok(snapshot) => Some(snapshot),
         Err(error) => {
             report.push(Severity::Error, "state", error.to_string());

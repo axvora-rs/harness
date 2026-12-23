@@ -74,10 +74,10 @@ pub fn announce(
         return Err(HarnessError::Usage("summary is empty".to_owned()));
     }
     let now = now_rfc3339();
-    let expires = plus_seconds(h.config.collaboration.intent_ttl_secs);
-    let threshold = h.config.collaboration.similarity_threshold();
-    let max = h.config.collaboration.max_intents;
-    h.mutate(|snapshot| {
+    let expires = plus_seconds(h.config_file.collaboration.intent_ttl_secs);
+    let threshold = h.config_file.collaboration.similarity_threshold();
+    let max = h.config_file.collaboration.max_intents;
+    h.mutate_full(|snapshot| {
         if let Some(task_id) = &task
             && snapshot.tasks.by_id(task_id).is_none()
         {
@@ -151,7 +151,7 @@ pub fn release_intent(h: &Harness, intent_id: Option<&str>) -> Result<usize> {
     require_enabled(h)?;
     let identity = identity(h)?;
     let now = now_rfc3339();
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let state = &mut snapshot.state.collaboration;
         let mut released = 0;
         for intent in &mut state.intents {
@@ -179,7 +179,7 @@ pub fn release_intent(h: &Harness, intent_id: Option<&str>) -> Result<usize> {
 pub fn status(h: &Harness) -> Result<CoordinationStatus> {
     require_enabled(h)?;
     let identity = identity(h)?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let intents = snapshot
         .state
         .collaboration

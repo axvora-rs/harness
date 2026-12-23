@@ -8,7 +8,7 @@
 //! waiting on unchanged state spends no tokens.
 
 use crate::model::{ContinuationAuthority, Goal, GoalConfig, GoalStatus, Task, TaskStatus};
-use crate::store::{Snapshot, parse_timestamp};
+use crate::store::{EngineSnapshot, parse_timestamp};
 
 /// A durable reason to wait instead of continuing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,7 +110,7 @@ impl Continuation {
 /// Inputs to one continuation decision.
 pub struct Request<'a> {
     pub goal: &'a Goal,
-    pub snapshot: &'a Snapshot,
+    pub snapshot: &'a EngineSnapshot,
     pub session: &'a str,
     pub config: &'a GoalConfig,
     /// True when unread peer mail or another user interaction is pending.
@@ -321,7 +321,7 @@ fn lease_state(goal: &Goal, session: &str) -> LeaseState {
     }
 }
 
-fn tasks_for<'a>(snapshot: &'a Snapshot, goal: &Goal) -> Vec<&'a Task> {
+fn tasks_for<'a>(snapshot: &'a EngineSnapshot, goal: &Goal) -> Vec<&'a Task> {
     snapshot
         .tasks
         .tasks
@@ -330,7 +330,7 @@ fn tasks_for<'a>(snapshot: &'a Snapshot, goal: &Goal) -> Vec<&'a Task> {
         .collect()
 }
 
-fn task_has_open_blocker(snapshot: &Snapshot, task: &Task) -> bool {
+fn task_has_open_blocker(snapshot: &EngineSnapshot, task: &Task) -> bool {
     snapshot
         .blockers
         .open()
@@ -346,7 +346,7 @@ fn lease_held_by_peer(task: &Task, session: &str) -> bool {
 }
 
 /// Deterministically pick the highest-priority dependency-satisfied task.
-pub fn ready_task<'a>(snapshot: &'a Snapshot, goal: &Goal, session: &str) -> Option<&'a Task> {
+pub fn ready_task<'a>(snapshot: &'a EngineSnapshot, goal: &Goal, session: &str) -> Option<&'a Task> {
     let mut ready: Vec<&Task> = tasks_for(snapshot, goal)
         .into_iter()
         .filter(|task| task.status == TaskStatus::Ready)

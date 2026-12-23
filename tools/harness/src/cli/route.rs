@@ -12,7 +12,7 @@ use clap::Subcommand;
 use serde::Deserialize;
 
 use super::{Harness, HarnessError, Result, print_json};
-use crate::context::{SkillCatalog, load_config};
+use crate::context::{SkillCatalog, load_config_file};
 use crate::routing::{
     AllowList, DisclosureLevel, FederatedCatalog, MandatoryPolicy, McpInventory, McpServerRecord,
     ResourceDescriptor, ResourceId, RouteCache, RouteRequest, Router, Scope, StaticSource,
@@ -112,7 +112,7 @@ struct PlanArgs {
 }
 
 fn plan(h: &Harness, args: PlanArgs, json: bool) -> Result<()> {
-    let cfg = load_config(h.root())?;
+    let cfg = load_config_file(h.root())?;
     let requirements = h.requirements()?;
     let requirement = match args.requirement.as_deref() {
         Some(id) => Some(
@@ -141,7 +141,7 @@ fn plan(h: &Harness, args: PlanArgs, json: bool) -> Result<()> {
     let version = match args
         .version
         .as_deref()
-        .or(cfg.engine.axvora_version.as_deref())
+        .or(cfg.axvora_version())
     {
         Some(raw) => Some(super::parse_version(raw)?),
         None => None,
@@ -188,7 +188,7 @@ fn plan(h: &Harness, args: PlanArgs, json: bool) -> Result<()> {
         request.explicit.push(raw.parse::<ResourceId>()?);
     }
     if let Some(requirement) = requirement {
-        request.required_capabilities = requirement.capabilities.iter().cloned().collect();
+        request.required_capabilities = requirement.capabilities().iter().cloned().collect();
     }
 
     let mandatory = MandatoryPolicy {

@@ -22,7 +22,7 @@ pub(super) fn resolve_command(h: &Harness, args: ResolveArgs, json: bool) -> Res
         (None, None) => None,
     };
     if let Some(task) = &args.task
-        && h.snapshot()?.tasks.by_id(task).is_none()
+        && h.snapshot_full()?.tasks.by_id(task).is_none()
     {
         return Err(HarnessError::Usage(format!("unknown task {task}")));
     }
@@ -55,7 +55,7 @@ fn task_kind_from_tags(
     registry: &AgentRegistry,
     task_id: &str,
 ) -> Result<Option<String>> {
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let task = snapshot
         .tasks
         .by_id(task_id)

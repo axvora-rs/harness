@@ -5,11 +5,12 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 
 use super::GoalCommand;
-use super::context::ContextAction;
+use super::context::{AppContextAction, ContextAction};
 use super::learn::LearnCommand;
 #[cfg(feature = "mcp")]
 pub use super::plugin_args::McpCommand;
 pub use super::plugin_args::{HookClientArg, HookEventArg, PluginClientArg, PluginCommand};
+use super::plugin_args::AppPluginCommand;
 use super::values::{BlockerArg, FailureArg, TierArg};
 use super::{CollabCommand, EcoCommand, RouteCommand};
 
@@ -27,29 +28,14 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub agent: Option<String>,
     #[command(subcommand)]
-    pub command: Command,
+    pub command: AppCommand,
 }
 
-/// Harness commands.
+/// Harness commands (0.2.0 public shape).
 #[derive(Subcommand, Debug)]
 pub enum Command {
     /// Create missing harness documents without overwriting existing ones.
     Init,
-    /// Cross-session collaboration: mail, presence, intents, knowledge.
-    Collab {
-        #[command(subcommand)]
-        command: CollabCommand,
-    },
-    /// Ecosystem-wide collaboration across repository checkouts.
-    Ecosystem {
-        #[command(subcommand)]
-        command: EcoCommand,
-    },
-    /// Persistent goals: objectives, budgets, leases, evidence-driven completion.
-    Goal {
-        #[command(subcommand)]
-        command: GoalCommand,
-    },
     /// Show task, evidence, and blocker status.
     Status,
     /// Reconcile tasks with the requirements registry.
@@ -146,6 +132,126 @@ pub enum Command {
     Plugin {
         #[command(subcommand)]
         command: PluginCommand,
+    },
+}
+
+
+/// Full harness CLI used by the binary (includes additive subcommands).
+#[derive(Subcommand, Debug)]
+pub enum AppCommand {
+    /// Create missing harness documents without overwriting existing ones.
+    Init,
+    /// Cross-session collaboration: mail, presence, intents, knowledge.
+    Collab {
+        #[command(subcommand)]
+        command: CollabCommand,
+    },
+    /// Ecosystem-wide collaboration across repository checkouts.
+    Ecosystem {
+        #[command(subcommand)]
+        command: EcoCommand,
+    },
+    /// Persistent goals: objectives, budgets, leases, evidence-driven completion.
+    Goal {
+        #[command(subcommand)]
+        command: GoalCommand,
+    },
+    /// Show task, evidence, and blocker status.
+    Status,
+    /// Reconcile tasks with the requirements registry.
+    Sync,
+    /// Select and acquire the next ready task.
+    Next {
+        /// Specific task id instead of automatic selection.
+        task: Option<String>,
+    },
+    /// Context Engine and token optimization operations.
+    Context {
+        #[command(subcommand)]
+        action: Option<AppContextAction>,
+        /// Optional task id for backwards compatibility.
+        task: Option<String>,
+        /// Context profile name (minimal, balanced, deep, etc.).
+        #[arg(long)]
+        profile: Option<String>,
+    },
+    /// Run quality gates for one tier.
+    Check {
+        #[arg(long, value_enum, default_value_t = TierArg::Fast)]
+        tier: TierArg,
+        /// Record evidence against this task.
+        #[arg(long)]
+        task: Option<String>,
+    },
+    /// Run required gates and record evidence.
+    Verify {
+        task: Option<String>,
+        /// Run only these gates (comma-free, repeatable).
+        #[arg(long = "gate")]
+        gates: Vec<String>,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Inspect or record a review.
+    Review {
+        task: Option<String>,
+        #[arg(long)]
+        pass: bool,
+        #[arg(long)]
+        fail: bool,
+        #[arg(long)]
+        reviewer: Option<String>,
+        #[arg(long = "finding")]
+        findings: Vec<String>,
+    },
+    /// Validate harness and repository state.
+    Doctor,
+    /// Run reproducible harness self-evaluations.
+    Evaluate,
+    /// Remove stale locks, temp files, and expired evidence.
+    Gc {
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Audit requirement verification coverage.
+    Audit,
+    /// Check release readiness.
+    ReleaseCheck {
+        /// Also execute release-tier gates.
+        #[arg(long)]
+        run_gates: bool,
+    },
+    /// Run workspace-scoped integration gates in the shared repository.
+    WorkspaceCheck,
+    /// Recover interrupted state and print the handoff.
+    Resume,
+    /// Write the session handoff.
+    Handoff {
+        #[arg(long = "note")]
+        notes: Vec<String>,
+        /// Also print the generated handoff.
+        #[arg(long)]
+        print: bool,
+    },
+    /// Task lifecycle operations.
+    Task {
+        #[command(subcommand)]
+        command: TaskCommand,
+    },
+    /// Evidence inspection.
+    Evidence {
+        #[command(subcommand)]
+        command: EvidenceCommand,
+    },
+    /// Engineering lesson registry.
+    Lesson {
+        #[command(subcommand)]
+        command: LessonCommand,
+    },
+    /// External plugin operations (policy-gated stdio negotiation).
+    Plugin {
+        #[command(subcommand)]
+        command: AppPluginCommand,
     },
     /// Model Context Protocol adapter (stdio).
     #[cfg(feature = "mcp")]

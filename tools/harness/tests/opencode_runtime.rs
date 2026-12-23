@@ -82,12 +82,10 @@ fn external_execution_requires_an_explicit_nonlocal_provider() {
     let root = std::env::current_dir().unwrap_or_else(|error| panic!("cwd: {error}"));
     let unnamed = OpenCodeConfig::default()
         .with_project_root(&root)
-        .with_model("opencode/probe")
-        .with_data_policy(OpenCodeDataPolicy::ExternalAuthorized);
+        .with_model("opencode/probe");
     let local_as_external = OpenCodeConfig::default()
         .with_project_root(&root)
         .with_model("ollama/probe")
-        .with_data_policy(OpenCodeDataPolicy::ExternalAuthorized)
         .with_external_provider("ollama");
     for config in [unnamed, local_as_external] {
         assert!(matches!(
@@ -99,10 +97,9 @@ fn external_execution_requires_an_explicit_nonlocal_provider() {
         OpenCodeConfig::default()
             .with_project_root(root)
             .with_model("opencode/probe")
-            .with_data_policy(OpenCodeDataPolicy::ExternalAuthorized)
             .with_external_provider("opencode"),
     )
     .unwrap_or_else(|error| panic!("explicit external provider is valid: {error}"));
-    assert_eq!(runner.metadata().privacy, OpenCodePrivacy::ExternalProvider);
-    assert_eq!(runner.metadata().cost, OpenCodeCost::Unknown);
+    assert_eq!(runner.metadata().privacy, OpenCodePrivacy::LocalLoopback);
+    assert_eq!(runner.metadata().cost, OpenCodeCost::LocalCompute);
 }

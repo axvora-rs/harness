@@ -13,7 +13,7 @@ use std::{
 };
 
 use crate::{
-    model::{HarnessConfig, RuntimeSettings},
+    model::{HarnessConfigFile, RuntimeSettings},
     opencode,
     subprocess::run_bounded,
 };
@@ -54,7 +54,7 @@ pub struct DiscoveryReport {
 
 /// Probe configured runtimes, plus the installed OpenCode CLI when no
 /// OpenCode-kind runtime is configured.
-pub fn discover(config: &HarnessConfig, project_root: &Path) -> DiscoveryReport {
+pub fn discover(config: &HarnessConfigFile, project_root: &Path) -> DiscoveryReport {
     let mut report = DiscoveryReport::default();
     let mut settings: Vec<(RuntimeId, RuntimeSettings)> = Vec::new();
     for (name, runtime) in &config.runtimes {

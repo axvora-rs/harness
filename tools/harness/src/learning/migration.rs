@@ -251,7 +251,7 @@ pub fn apply(h: &Harness, path: &Path) -> Result<MigrationApplyReport> {
     let text = std::fs::read_to_string(path)?;
     let envelope: MigrationEnvelope = serde_json::from_str(&text)?;
     let max = h
-        .config
+        .config_file
         .learning
         .reflection_max_candidates
         .saturating_mul(5)

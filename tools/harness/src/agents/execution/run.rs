@@ -109,7 +109,7 @@ fn apply_outcome(mut record: ExecutionRecord, outcome: &ExecutionOutcome) -> Exe
 
 /// Resolve, authorize, launch, and supervise one agent execution.
 pub fn run(h: &Harness, options: RunOptions) -> Result<RunReport> {
-    let registry = AgentRegistry::load(h.root(), &h.config);
+    let registry = AgentRegistry::load(h.root(), &h.config_file);
     if !registry.is_valid() {
         let errors: Vec<_> = registry
             .issues()
@@ -211,7 +211,7 @@ pub fn run(h: &Harness, options: RunOptions) -> Result<RunReport> {
     if let Some(task) = &options.task {
         tasks::start(h, Some(task))?;
     }
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let session = h.current_session_id()?;
     let worktree = options
         .task
@@ -232,7 +232,7 @@ pub fn run(h: &Harness, options: RunOptions) -> Result<RunReport> {
     let plan = adapter.plan(&request).map_err(runtime_to_harness)?;
     let id = new_id();
     let mut record = record_for(id.clone(), &plan, &request, options.task.clone(), session);
-    create_running(h, &record, h.config.execution.max_concurrent_agents)?;
+    create_running(h, &record, h.config_file.execution.max_concurrent_agents)?;
     let started = Instant::now();
 
     let mut running = match adapter.launch(request).map_err(runtime_to_harness) {

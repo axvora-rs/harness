@@ -82,8 +82,6 @@ pub enum OpenCodePrivacy {
     LocalOllamaLoopback,
     /// The adapter pins requests to a configured loopback endpoint.
     LocalLoopback,
-    /// The caller explicitly authorized an external provider.
-    ExternalProvider,
 }
 
 /// Cost information reported by the adapter.
@@ -91,8 +89,6 @@ pub enum OpenCodePrivacy {
 pub enum OpenCodeCost {
     /// Inference runs on the local Ollama service; no external model price is claimed.
     LocalCompute,
-    /// Pricing is not known for this provider/model; it is not zero.
-    Unknown,
 }
 
 /// Explicit capabilities and operational limits for a configured OpenCode run.

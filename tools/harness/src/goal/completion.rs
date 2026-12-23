@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use crate::error::{HarnessError, Result};
 use crate::evidence;
 use crate::model::{EvidenceRecord, EvidenceStatus, GatesFile, Goal, RequirementsFile, TaskStatus};
-use crate::store::{Harness, Snapshot};
+use crate::store::{Harness, EngineSnapshot};
 
 /// Result for one acceptance criterion.
 #[derive(Clone, Debug)]
@@ -61,7 +61,7 @@ impl CompletionReport {
 }
 
 /// Audit every acceptance criterion against fresh evidence.
-pub fn evaluate(h: &Harness, goal: &Goal, snapshot: &Snapshot) -> Result<CompletionReport> {
+pub fn evaluate(h: &Harness, goal: &Goal, snapshot: &EngineSnapshot) -> Result<CompletionReport> {
     let requirements = h.requirements()?;
     let gates = h.gates()?;
     let records = evidence::load_all(h)?;
@@ -131,7 +131,7 @@ pub fn evaluate(h: &Harness, goal: &Goal, snapshot: &Snapshot) -> Result<Complet
     })
 }
 
-fn has_verified_task(snapshot: &Snapshot, requirement: &str) -> bool {
+fn has_verified_task(snapshot: &EngineSnapshot, requirement: &str) -> bool {
     snapshot
         .tasks
         .tasks
@@ -164,7 +164,7 @@ fn check_requirement(
     gates: &GatesFile,
     records: &[EvidenceRecord],
     digests: &BTreeMap<String, String>,
-    snapshot: &Snapshot,
+    snapshot: &EngineSnapshot,
     requirement_id: &str,
     extra_gate: Option<&str>,
 ) -> (bool, String) {
@@ -226,7 +226,7 @@ fn check_gate(
     records: &[EvidenceRecord],
     digests: &BTreeMap<String, String>,
     goal: &Goal,
-    snapshot: &Snapshot,
+    snapshot: &EngineSnapshot,
     gate_id: &str,
 ) -> (bool, String) {
     let Some(gate) = gates.by_id(gate_id) else {

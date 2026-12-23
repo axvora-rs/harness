@@ -95,7 +95,7 @@ impl MemoryStore {
 
 /// Compact active session handoff into a clean, low-token summary while preserving invariants.
 pub fn compact_session(h: &Harness) -> Result<String> {
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let requirements = h.requirements()?;
     let active_task = h.current_active_task(&snapshot);
 

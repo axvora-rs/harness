@@ -63,13 +63,13 @@ pub fn validate_skill_md(content: &str, target: &str) -> SkillValidation {
 /// Resolve a skill's SKILL.md path, refusing any escape from the skills tree.
 pub fn skill_path(h: &Harness, target: &str) -> Result<PathBuf> {
     ensure_safe_skill_target(target)?;
-    let skills_dir = h.config.learning.skills_dir()?;
+    let skills_dir = h.config_file.learning.skills_dir()?;
     let root = h.root().join(&skills_dir);
     Ok(root.join(target).join("SKILL.md"))
 }
 
 fn ensure_within(h: &Harness, path: &Path) -> Result<()> {
-    let skills_root = h.root().join(h.config.learning.skills_dir()?);
+    let skills_root = h.root().join(h.config_file.learning.skills_dir()?);
     let canonical_root = skills_root
         .canonicalize()
         .unwrap_or_else(|_| skills_root.clone());
@@ -143,7 +143,7 @@ fn prune_skill_backups(h: &Harness, target: &str) -> Result<()> {
     if !dir.is_dir() {
         return Ok(());
     }
-    let keep = h.config.learning.curator_max_history;
+    let keep = h.config_file.learning.curator_max_history;
     let mut files: Vec<std::path::PathBuf> = fs::read_dir(&dir)?
         .filter_map(|entry| entry.ok())
         .map(|entry| entry.path())

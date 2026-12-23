@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::error::Result;
 use crate::evidence;
 use crate::model::{EvidenceRecord, EvidenceStatus, RequirementsFile, TaskStatus};
-use crate::store::{Harness, Snapshot};
+use crate::store::{Harness, EngineSnapshot};
 
 use super::{DoctorReport, Severity};
 
@@ -14,7 +14,7 @@ use super::{DoctorReport, Severity};
 pub(super) fn check(
     h: &Harness,
     requirements: &RequirementsFile,
-    snapshot: &Snapshot,
+    snapshot: &EngineSnapshot,
     report: &mut DoctorReport,
 ) -> Result<()> {
     // Freshness of verified tasks.

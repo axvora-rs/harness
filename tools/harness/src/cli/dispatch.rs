@@ -4,59 +4,59 @@ use crate::error::Result;
 use crate::store::Harness;
 
 use super::{
-    Command, collab, context, eco, goal, learn, lifecycle, recipe, records, route, session, spec,
-    topology,
+    AppCommand, collab, context, eco, goal, learn, lifecycle, recipe, records, route, session,
+    spec, topology,
 };
 
-pub(super) fn dispatch(h: &Harness, command: Command, json: bool) -> Result<()> {
+pub(super) fn dispatch(h: &Harness, command: AppCommand, json: bool) -> Result<()> {
     match command {
-        Command::Init => Ok(()),
-        Command::Collab { command } => collab::collab_command(h, command, json),
-        Command::Ecosystem { command } => eco::eco_command(h, command, json),
-        Command::Goal { command } => goal::goal_command(h, command, json),
-        Command::Plugin { command } => super::plugin::package_command(h.root(), command, json),
+        AppCommand::Init => Ok(()),
+        AppCommand::Collab { command } => collab::collab_command(h, command, json),
+        AppCommand::Ecosystem { command } => eco::eco_command(h, command, json),
+        AppCommand::Goal { command } => goal::goal_command(h, command, json),
+        AppCommand::Plugin { command } => super::plugin::package_command(h.root(), command, json),
         #[cfg(feature = "mcp")]
-        Command::Mcp {
+        AppCommand::Mcp {
             command: super::McpCommand::Serve,
         } => super::mcp::serve(h.root()),
-        Command::Status => lifecycle::status(h, json),
-        Command::Sync => lifecycle::sync(h),
-        Command::Next { task } => lifecycle::next(h, task),
-        Command::Context {
+        AppCommand::Status => lifecycle::status(h, json),
+        AppCommand::Sync => lifecycle::sync(h),
+        AppCommand::Next { task } => lifecycle::next(h, task),
+        AppCommand::Context {
             action,
             task,
             profile,
         } => context::dispatch(h, action, task, profile, json),
-        Command::Check { tier, task } => lifecycle::check(h, tier.into(), task),
-        Command::Verify {
+        AppCommand::Check { tier, task } => lifecycle::check(h, tier.into(), task),
+        AppCommand::Verify {
             task,
             gates,
             dry_run,
         } => lifecycle::verify(h, task, gates, dry_run),
-        Command::Review {
+        AppCommand::Review {
             task,
             pass,
             fail,
             reviewer,
             findings,
         } => lifecycle::review(h, task, pass, fail, reviewer, findings),
-        Command::Doctor => session::doctor(h, json),
-        Command::Evaluate => session::evaluate(h),
-        Command::Gc { dry_run } => records::gc(h, dry_run),
-        Command::Audit => session::audit(h, json),
-        Command::ReleaseCheck { run_gates } => session::release_check(h, run_gates),
-        Command::WorkspaceCheck => session::workspace_check(h),
-        Command::Resume => session::resume(h),
-        Command::Handoff { notes, print } => session::handoff(h, notes, print),
-        Command::Task { command } => records::task_command(h, command, json),
-        Command::Evidence { command } => records::evidence_command(h, command, json),
-        Command::Lesson { command } => records::lesson_command(h, command, json),
-        Command::Capability { command } => spec::capability_command(h, command, json),
-        Command::Spec { command } => spec::spec_command(h, command, json),
-        Command::Learn { command } => learn::learn_command(h, command, json),
-        Command::Agent { command } => super::agent::agent_command(h, command, json),
-        Command::Topology { command } => topology::topology_command(h, command, json),
-        Command::Recipe { command } => recipe::recipe_command(h, command, json),
-        Command::Route { command } => route::route_command(h, command, json),
+        AppCommand::Doctor => session::doctor(h, json),
+        AppCommand::Evaluate => session::evaluate(h),
+        AppCommand::Gc { dry_run } => records::gc(h, dry_run),
+        AppCommand::Audit => session::audit(h, json),
+        AppCommand::ReleaseCheck { run_gates } => session::release_check(h, run_gates),
+        AppCommand::WorkspaceCheck => session::workspace_check(h),
+        AppCommand::Resume => session::resume(h),
+        AppCommand::Handoff { notes, print } => session::handoff(h, notes, print),
+        AppCommand::Task { command } => records::task_command(h, command, json),
+        AppCommand::Evidence { command } => records::evidence_command(h, command, json),
+        AppCommand::Lesson { command } => records::lesson_command(h, command, json),
+        AppCommand::Capability { command } => spec::capability_command(h, command, json),
+        AppCommand::Spec { command } => spec::spec_command(h, command, json),
+        AppCommand::Learn { command } => learn::learn_command(h, command, json),
+        AppCommand::Agent { command } => super::agent::agent_command(h, command, json),
+        AppCommand::Topology { command } => topology::topology_command(h, command, json),
+        AppCommand::Recipe { command } => recipe::recipe_command(h, command, json),
+        AppCommand::Route { command } => route::route_command(h, command, json),
     }
 }

@@ -7,7 +7,7 @@
 //! model assertions never count as progress.
 
 use crate::model::{EvidenceRecord, Goal, GoalConfig};
-use crate::store::{Snapshot, now_rfc3339, sha256_hex};
+use crate::store::{EngineSnapshot, now_rfc3339, sha256_hex};
 
 /// What one evaluated round produced.
 #[derive(Clone, Copy, Debug)]
@@ -47,7 +47,7 @@ impl BreakerReason {
 }
 
 /// Hash the authoritative inputs a goal's next action depends on.
-pub fn fingerprint(snapshot: &Snapshot, goal: &Goal, evidence: &[EvidenceRecord]) -> String {
+pub fn fingerprint(snapshot: &EngineSnapshot, goal: &Goal, evidence: &[EvidenceRecord]) -> String {
     let mut lines: Vec<String> = Vec::new();
     let mut requirements = goal.requirements.clone();
     requirements.sort();
@@ -186,29 +186,31 @@ mod tests {
     use crate::model::{BlockersFile, StateFile};
     use crate::model::{GoalBudget, GoalProgress, GoalStatus, GoalUsage, TasksFile};
 
-    fn snapshot() -> Snapshot {
-        Snapshot {
+    fn snapshot() -> EngineSnapshot {
+        EngineSnapshot {
             tasks: TasksFile {
                 schema: 1,
                 revision: 0,
                 tasks: Vec::new(),
             },
-            state: StateFile {
-                schema: 1,
-                revision: 0,
-                registry_hash: String::new(),
-                registry_ids: Vec::new(),
-                registry_entries: Default::default(),
-                session: None,
-                sessions: Default::default(),
-                active_task: None,
-                active_tasks: Default::default(),
-                tasks_completed_this_session: 0,
-                completed_by_session: Default::default(),
-                last_command: None,
+            state: crate::model::StateDocument {
+                core: StateFile {
+                    schema: 1,
+                    revision: 0,
+                    registry_hash: String::new(),
+                    registry_ids: Vec::new(),
+                    registry_entries: Default::default(),
+                    session: None,
+                    sessions: Default::default(),
+                    active_task: None,
+                    active_tasks: Default::default(),
+                    tasks_completed_this_session: 0,
+                    completed_by_session: Default::default(),
+                    last_command: None,
+                    updated_at: String::new(),
+                },
                 collaboration: Default::default(),
                 goals: Default::default(),
-                updated_at: String::new(),
             },
             blockers: BlockersFile {
                 schema: 1,

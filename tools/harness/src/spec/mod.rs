@@ -69,7 +69,7 @@ pub struct SpecRequirement {
 impl SpecRequirement {
     /// Convert to the registry representation used by tasks and verification.
     pub fn to_requirement(&self) -> Requirement {
-        Requirement {
+        let mut requirement = Requirement {
             id: self.id.clone(),
             title: self.title.clone(),
             description: self.description.clone(),
@@ -80,13 +80,14 @@ impl SpecRequirement {
             source_dependencies: Vec::new(),
             docs: Vec::new(),
             tags: self.tags.clone(),
-            capabilities: self.capabilities.clone(),
             gates: self.gates.clone(),
             required_level: self.required_level,
             limitations: Vec::new(),
             status: RequirementStatus::Active,
             baseline: None,
-        }
+        };
+        requirement.set_capabilities(self.capabilities.clone());
+        requirement
     }
 }
 

@@ -68,7 +68,7 @@ const PLACEHOLDER_MARKERS: [&str; 4] = [
 /// agent review; it only blocks known placeholder patterns.
 pub fn inspect(h: &Harness, task_id: Option<&str>) -> Result<ReviewReport> {
     let requirements = h.requirements()?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let session = h.ensure_session(None)?;
     let id = tasks::resolve_active(&snapshot, task_id, &session)?;
     let task = snapshot

@@ -8,6 +8,7 @@ use crate::error::Result;
 use crate::model::{LessonsFile, SCHEMA};
 
 use super::Harness;
+use super::EngineSnapshot;
 use super::Snapshot;
 use super::is_expired;
 use super::time::now_rfc3339;
@@ -20,7 +21,7 @@ impl Harness {
             .or_else(|| self.current_agent.borrow().clone())
             .unwrap_or_else(|| "default".to_owned());
         self.current_agent.replace(Some(agent.clone()));
-        self.mutate(|snapshot| {
+        self.mutate_full(|snapshot| {
             let now = now_rfc3339();
             if snapshot.state.sessions.is_empty()
                 && let Some(legacy) = snapshot.state.session.clone()
@@ -32,10 +33,11 @@ impl Harness {
                         .active_tasks
                         .insert(legacy.id.clone(), active);
                 }
-                snapshot.state.completed_by_session.insert(
-                    legacy.id.clone(),
-                    snapshot.state.tasks_completed_this_session,
-                );
+                let completed = snapshot.state.tasks_completed_this_session;
+                snapshot
+                    .state
+                    .completed_by_session
+                    .insert(legacy.id.clone(), completed);
                 snapshot.state.sessions.insert(legacy_agent, legacy);
             }
             if let Some(session) = snapshot.state.sessions.get_mut(&agent) {
@@ -104,7 +106,7 @@ impl Harness {
             .borrow()
             .clone()
             .unwrap_or_else(|| "default".to_owned());
-        let snapshot = self.snapshot()?;
+        let snapshot = self.snapshot_full()?;
         Ok(snapshot
             .state
             .sessions
@@ -113,7 +115,7 @@ impl Harness {
     }
 
     /// Active task owned by this process's session, if any.
-    pub fn current_active_task(&self, snapshot: &Snapshot) -> Option<String> {
+    pub fn current_active_task(&self, snapshot: &EngineSnapshot) -> Option<String> {
         let agent = self
             .current_agent
             .borrow()
@@ -125,7 +127,7 @@ impl Harness {
 
     /// Record the last executed harness command.
     pub fn record_command(&self, command: &str) -> Result<()> {
-        self.mutate(|snapshot| {
+        self.mutate_full(|snapshot| {
             snapshot.state.last_command = Some(command.to_owned());
             Ok(())
         })
@@ -133,7 +135,7 @@ impl Harness {
 
     /// Expire an active lease belonging to an earlier, interrupted session.
     pub fn recover_expired_lease(&self) -> Result<Option<String>> {
-        self.mutate(|snapshot| {
+        self.mutate_full(|snapshot| {
             let mut first_recovered = None;
             let expired_ids: Vec<String> = snapshot
                 .tasks
@@ -199,7 +201,7 @@ impl Harness {
             .unwrap_or_else(|| "default".to_owned());
         let text = crate::handoff::render(self, notes)?;
         self.write_text("handoff.md", &text)?;
-        self.mutate(|snapshot| {
+        self.mutate_full(|snapshot| {
             snapshot.state.last_command = Some("handoff".to_owned());
             snapshot
                 .state

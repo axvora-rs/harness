@@ -87,7 +87,7 @@ impl QuestionPolicy {
         if valid_threshold(self.min_confidence) && valid_threshold(self.min_margin) {
             Ok(())
         } else {
-            Err(DecisionError::InvalidPolicy)
+            Err(DecisionError::InvalidClientConfig)
         }
     }
 }

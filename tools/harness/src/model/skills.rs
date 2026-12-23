@@ -21,13 +21,45 @@ pub struct SkillEntry {
     pub review: String,
     #[serde(default)]
     pub limitations: Vec<String>,
-    /// Resource ids this skill needs before it can activate, such as
-    /// `skill:tenancy` or `mcp_tool:github/create_issue`.
-    #[serde(default)]
-    pub dependencies: Vec<String>,
-    /// MCP tool names (`server/tool`) that must be available.
-    #[serde(default)]
-    pub required_tools: Vec<String>,
+}
+
+impl SkillEntry {
+    const DEP_PREFIX: &'static str = "dep:";
+    const TOOL_PREFIX: &'static str = "tool:";
+
+    pub fn dependencies(&self) -> Vec<String> {
+        self.activation
+            .iter()
+            .filter_map(|tag| tag.strip_prefix(Self::DEP_PREFIX).map(str::to_owned))
+            .collect()
+    }
+
+    pub fn required_tools(&self) -> Vec<String> {
+        self.activation
+            .iter()
+            .filter_map(|tag| tag.strip_prefix(Self::TOOL_PREFIX).map(str::to_owned))
+            .collect()
+    }
+
+    pub fn set_dependencies(&mut self, dependencies: Vec<String>) {
+        self.activation
+            .retain(|tag| !tag.starts_with(Self::DEP_PREFIX));
+        self.activation.extend(
+            dependencies
+                .into_iter()
+                .map(|dep| format!("{}{dep}", Self::DEP_PREFIX)),
+        );
+    }
+
+    pub fn set_required_tools(&mut self, tools: Vec<String>) {
+        self.activation
+            .retain(|tag| !tag.starts_with(Self::TOOL_PREFIX));
+        self.activation.extend(
+            tools
+                .into_iter()
+                .map(|tool| format!("{}{tool}", Self::TOOL_PREFIX)),
+        );
+    }
 }
 
 /// Tag-to-skill routing rule.

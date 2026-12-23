@@ -101,7 +101,7 @@ pub(super) fn learn_command(h: &Harness, command: LearnCommand, json: bool) -> R
                 .ok_or_else(|| HarnessError::Usage(format!("unknown experience {experience}")))?;
             let contract = reflect::contract(
                 experience,
-                max.unwrap_or(h.config.learning.reflection_max_candidates),
+                max.unwrap_or(h.config_file.learning.reflection_max_candidates),
             );
             print_json(&contract)
         }
@@ -246,7 +246,7 @@ pub(super) fn learn_command(h: &Harness, command: LearnCommand, json: bool) -> R
             let mut capabilities = capabilities;
             let mut requirement_text = None;
             if let Some(task_id) = &task {
-                let snapshot = h.snapshot()?;
+                let snapshot = h.snapshot_full()?;
                 let requirements = h.requirements()?;
                 if let Some(task) = snapshot.tasks.by_id(task_id)
                     && let Some(requirement) = requirements.by_id(&task.requirement)

@@ -255,13 +255,39 @@ pub struct StateFile {
     pub completed_by_session: BTreeMap<String, u32>,
     #[serde(default)]
     pub last_command: Option<String>,
+    pub updated_at: String,
+}
+
+/// Full on-disk state including additive collaboration/goals (0.2.1+).
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct StateDocument {
+    #[serde(flatten)]
+    pub core: StateFile,
     /// Cross-session coordination committed atomically with tasks/state.
     #[serde(default)]
     pub collaboration: CollaborationState,
     /// Persistent goal state committed atomically with tasks/state.
     #[serde(default)]
     pub goals: super::GoalsState,
-    pub updated_at: String,
+}
+
+impl StateDocument {
+    pub fn to_public(&self) -> StateFile {
+        self.core.clone()
+    }
+}
+
+impl std::ops::Deref for StateDocument {
+    type Target = StateFile;
+    fn deref(&self) -> &Self::Target {
+        &self.core
+    }
+}
+
+impl std::ops::DerefMut for StateDocument {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.core
+    }
 }
 
 // ---------------------------------------------------------------------------

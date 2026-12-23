@@ -14,7 +14,7 @@ use serde::Serialize;
 
 use crate::{
     contracts::CapabilityManifest,
-    model::{AgentAdapter, HarnessConfig, ModelDefinition, RoutingConfig, WorkflowDefinition},
+    model::{AgentAdapterFile, HarnessConfigFile, ModelDefinition, RoutingConfig, WorkflowDefinition},
     opencode,
 };
 
@@ -71,7 +71,7 @@ pub struct RuntimeEntry {
 #[derive(Clone, Debug)]
 pub struct AgentEntry {
     pub id: AgentId,
-    pub definition: AgentAdapter,
+    pub definition: AgentAdapterFile,
     pub source: InventorySource,
 }
 
@@ -97,14 +97,14 @@ pub struct AgentRegistry {
 
 impl AgentRegistry {
     /// Probe the project, then merge inventory with configuration.
-    pub fn load(root: &Path, config: &HarnessConfig) -> Self {
+    pub fn load(root: &Path, config: &HarnessConfigFile) -> Self {
         let discovery = super::discovery::discover(config, root);
         Self::from_parts(root, config.clone(), discovery)
     }
 
     /// Merge an already-collected discovery report. Used by tests and by
     /// callers that cache probes.
-    pub fn from_parts(root: &Path, config: HarnessConfig, discovery: DiscoveryReport) -> Self {
+    pub fn from_parts(root: &Path, config: HarnessConfigFile, discovery: DiscoveryReport) -> Self {
         let mut registry = Self {
             root: root.to_path_buf(),
             runtimes: BTreeMap::new(),

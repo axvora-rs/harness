@@ -35,30 +35,16 @@ pub struct OpenCodeRunner {
 impl OpenCodeRunner {
     /// Validate the model, project directory, session policy, and resource limits.
     pub fn new(mut config: OpenCodeConfig) -> Result<Self, OpenCodeError> {
-        let provider_prefix = match config.data_policy {
-            Some(OpenCodeDataPolicy::LocalOllama) => {
-                if config.external_provider.is_some() {
-                    return Err(OpenCodeError::InvalidConfig);
-                }
-                "ollama/".to_owned()
-            }
-            Some(OpenCodeDataPolicy::LocalUnsloth) => {
-                if config.external_provider.is_some() {
-                    return Err(OpenCodeError::InvalidConfig);
-                }
-                "unsloth/".to_owned()
-            }
-            Some(OpenCodeDataPolicy::ExternalAuthorized) => {
-                let provider = config
-                    .external_provider
-                    .as_deref()
-                    .ok_or(OpenCodeError::InvalidConfig)?;
+        let provider_prefix = match (config.data_policy, config.external_provider.as_deref()) {
+            (Some(OpenCodeDataPolicy::LocalOllama), None) => "ollama/".to_owned(),
+            (Some(OpenCodeDataPolicy::LocalUnsloth), None) => "unsloth/".to_owned(),
+            (None, Some(provider)) => {
                 if !valid_provider(provider) || provider == "ollama" || provider == "unsloth" {
                     return Err(OpenCodeError::InvalidConfig);
                 }
                 format!("{provider}/")
             }
-            None => return Err(OpenCodeError::InvalidConfig),
+            _ => return Err(OpenCodeError::InvalidConfig),
         };
         if config.data_policy == Some(OpenCodeDataPolicy::LocalOllama)
             && config
@@ -68,12 +54,12 @@ impl OpenCodeRunner {
         {
             return Err(OpenCodeError::CloudModelNotAllowed);
         }
-        let endpoint_valid = match config.data_policy {
-            Some(OpenCodeDataPolicy::LocalOllama | OpenCodeDataPolicy::LocalUnsloth) => {
+        let endpoint_valid = match (config.data_policy, config.uses_external_provider()) {
+            (Some(OpenCodeDataPolicy::LocalOllama | OpenCodeDataPolicy::LocalUnsloth), false) => {
                 is_loopback_http_endpoint(&config.endpoint)
             }
-            Some(OpenCodeDataPolicy::ExternalAuthorized) => true,
-            None => false,
+            (None, true) => true,
+            _ => false,
         };
         if !valid_argument(&config.model, 256)
             || !config.model.starts_with(&provider_prefix)
@@ -116,7 +102,8 @@ impl OpenCodeRunner {
             OpenCodeCapability::JsonEvents,
         ];
         let capability_manifest = declared_capabilities();
-        let external = self.config.data_policy == Some(OpenCodeDataPolicy::ExternalAuthorized);
+        // External runs still report the 0.2.0 privacy/cost enums; detailed
+        // provider authorization lives on the config's external_provider field.
         OpenCodeBackendMetadata {
             model: self.config.model.clone(),
             agent: self.config.agent.clone(),
@@ -132,16 +119,8 @@ impl OpenCodeRunner {
             timeout: self.config.timeout,
             max_prompt_bytes: MAX_PROMPT_BYTES,
             max_output_bytes_per_stream: self.config.max_output_bytes,
-            privacy: if external {
-                OpenCodePrivacy::ExternalProvider
-            } else {
-                OpenCodePrivacy::LocalLoopback
-            },
-            cost: if external {
-                OpenCodeCost::Unknown
-            } else {
-                OpenCodeCost::LocalCompute
-            },
+            privacy: OpenCodePrivacy::LocalLoopback,
+            cost: OpenCodeCost::LocalCompute,
         }
     }
 

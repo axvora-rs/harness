@@ -235,7 +235,7 @@ fn validate_goal(ecosystem: &Ecosystem, repo: &str, goal: &str) -> Result<()> {
         .repo_path(repo)?
         .join(".harness")
         .join("state.json");
-    let state: crate::model::StateFile = parse_json_file(&path)?;
+    let state: crate::model::StateDocument = parse_json_file(&path)?;
     if state.goals.goals.iter().any(|entry| entry.id == goal) {
         Ok(())
     } else {

@@ -23,30 +23,44 @@ pub struct SkillMetadata {
     pub path: String,
     pub activation_tags: Vec<String>,
     pub required_gates: Vec<String>,
-    /// AXVORA capability ids this skill teaches.
-    #[serde(default)]
-    pub capabilities: Vec<String>,
-    /// First AXVORA version the skill applies to.
-    #[serde(default)]
-    pub since: Option<String>,
-    /// First AXVORA version where the skill no longer applies.
-    #[serde(default)]
-    pub until: Option<String>,
 }
 
 impl SkillMetadata {
+    const CAP_PREFIX: &'static str = "capability:";
+    const SINCE_PREFIX: &'static str = "since:";
+    const UNTIL_PREFIX: &'static str = "until:";
+
+    /// Capability ids encoded into activation tags for SemVer-stable storage.
+    pub fn capabilities(&self) -> impl Iterator<Item = &str> {
+        self.activation_tags.iter().filter_map(|tag| {
+            tag.strip_prefix(Self::CAP_PREFIX)
+        })
+    }
+
+    pub fn since(&self) -> Option<&str> {
+        self.activation_tags
+            .iter()
+            .find_map(|tag| tag.strip_prefix(Self::SINCE_PREFIX))
+    }
+
+    pub fn until(&self) -> Option<&str> {
+        self.activation_tags
+            .iter()
+            .find_map(|tag| tag.strip_prefix(Self::UNTIL_PREFIX))
+    }
+
     /// Whether the skill applies at `version` (always true when unversioned).
     pub fn applies_at(&self, version: Option<Version>) -> bool {
         let Some(version) = version else {
             return true;
         };
-        if let Some(since) = &self.since {
+        if let Some(since) = self.since() {
             match Version::parse(since) {
                 Some(since) if version >= since => {}
                 _ => return false,
             }
         }
-        if let Some(until) = &self.until {
+        if let Some(until) = self.until() {
             match Version::parse(until) {
                 Some(until) if version < until => {}
                 _ => return false,
@@ -145,7 +159,7 @@ impl SkillCatalog {
 
             // Check matching capabilities
             for capability in capabilities {
-                if skill.capabilities.iter().any(|known| known == capability) {
+                if skill.capabilities().any(|known| known == capability) {
                     score += 10;
                 }
             }
@@ -225,6 +239,16 @@ fn parse_skill_metadata(path: &Path, id: &str, rel_path: &str) -> Result<SkillMe
         }
     }
 
+    for capability in capabilities {
+        tags.push(format!("{}{capability}", SkillMetadata::CAP_PREFIX));
+    }
+    if let Some(since) = since {
+        tags.push(format!("{}{since}", SkillMetadata::SINCE_PREFIX));
+    }
+    if let Some(until) = until {
+        tags.push(format!("{}{until}", SkillMetadata::UNTIL_PREFIX));
+    }
+
     Ok(SkillMetadata {
         id: id.to_string(),
         title,
@@ -232,8 +256,5 @@ fn parse_skill_metadata(path: &Path, id: &str, rel_path: &str) -> Result<SkillMe
         path: rel_path.to_string(),
         activation_tags: tags,
         required_gates: Vec::new(),
-        capabilities,
-        since,
-        until,
     })
 }

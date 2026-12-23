@@ -56,27 +56,13 @@ pub fn usage_basis(usage: &Usage) -> (UsageBasis, u64, u64) {
 /// process creation. Adapter, timeout, cancellation, IO, and lock errors are
 /// ambiguous and must keep conservative unknown accounting.
 pub fn is_conclusive_pre_execution(error: &HarnessError) -> bool {
-    use crate::agents::runtime::RuntimeError;
-    match error {
+    matches!(
+        error,
         HarnessError::Config(_)
-        | HarnessError::Usage(_)
-        | HarnessError::Blocked(_)
-        | HarnessError::Refused(_) => true,
-        HarnessError::Agent(runtime) => matches!(
-            runtime,
-            RuntimeError::UnsupportedRuntimeKind(_)
-                | RuntimeError::UnsupportedProvider(_)
-                | RuntimeError::UnauthorizedProvider(_)
-                | RuntimeError::DataClassificationDenied { .. }
-                | RuntimeError::UnsupportedCapability(_)
-                | RuntimeError::DiscoveryUnsupported(_)
-                | RuntimeError::DiscoveryFailed(_)
-                | RuntimeError::HealthUnavailable(_)
-                | RuntimeError::InvalidConfiguration(_)
-                | RuntimeError::InvalidRequest(_)
-        ),
-        _ => false,
-    }
+            | HarnessError::Usage(_)
+            | HarnessError::Blocked(_)
+            | HarnessError::Refused(_)
+    )
 }
 
 /// Execute one ready task through the existing runtime and settle the ledger.
@@ -179,7 +165,7 @@ pub fn run(h: &Harness, id: &str, request: RunRequest) -> Result<RunOutcome> {
 
 /// Refuse runtime invocation when no agent can be resolved.
 pub fn require_runtime(h: &Harness, agent: Option<&str>) -> Result<()> {
-    if h.config.agents.is_empty() && h.config.runtimes.is_empty() {
+    if h.config.agents.is_empty() && h.config_file.runtimes.is_empty() {
         return Err(HarnessError::Config(format!(
             "no agent runtime is configured{}",
             agent
@@ -249,13 +235,13 @@ mod tests {
         assert!(is_conclusive_pre_execution(&HarnessError::Blocked(
             "x".to_owned()
         )));
-        assert!(is_conclusive_pre_execution(&HarnessError::Agent(
+        assert!(is_conclusive_pre_execution(&HarnessError::from(
             RuntimeError::UnauthorizedProvider("p".to_owned())
         )));
-        assert!(!is_conclusive_pre_execution(&HarnessError::Agent(
+        assert!(!is_conclusive_pre_execution(&HarnessError::from(
             RuntimeError::TimedOut
         )));
-        assert!(!is_conclusive_pre_execution(&HarnessError::Agent(
+        assert!(!is_conclusive_pre_execution(&HarnessError::from(
             RuntimeError::Cancelled
         )));
         assert!(!is_conclusive_pre_execution(&HarnessError::Io(

@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use super::budget::{BudgetCategory, BudgetTracker, estimate_tokens, truncate_to_tokens};
-use super::config::{ContextProfile, load_config};
+use super::config::{ContextProfile, load_config_file};
 use super::doc_index::DocIndex;
 use super::graph::KnowledgeGraph;
 use super::repomap::generate_map;
@@ -32,12 +32,15 @@ pub struct TaskContextPackage {
     pub profile: String,
     pub estimated_tokens: usize,
     pub max_budget: usize,
-    #[serde(default)]
-    pub truncated: bool,
-    #[cfg(feature = "mcp")]
-    #[serde(skip)]
-    pub(crate) mandatory_chars: usize,
     pub content: String,
+}
+
+/// Additive assembly details (0.2.1+).
+#[derive(Clone, Debug)]
+pub struct TaskContextDetails {
+    pub package: TaskContextPackage,
+    pub truncated: bool,
+    pub(crate) mandatory_chars: usize,
 }
 
 /// Assemble the complete context package for a task under a specific profile.
@@ -46,7 +49,16 @@ pub fn assemble_task_context(
     task_id: Option<&str>,
     profile_name: Option<&str>,
 ) -> Result<TaskContextPackage> {
-    let cfg = load_config(h.root())?;
+    Ok(assemble_task_context_detailed(h, task_id, profile_name)?.package)
+}
+
+/// Assemble task context with truncation metadata.
+pub fn assemble_task_context_detailed(
+    h: &Harness,
+    task_id: Option<&str>,
+    profile_name: Option<&str>,
+) -> Result<TaskContextDetails> {
+    let cfg = load_config_file(h.root())?;
     let prof_name = profile_name.unwrap_or("balanced");
     let profile = cfg
         .context
@@ -64,7 +76,7 @@ pub fn assemble_task_context(
     let mut tracker = BudgetTracker::new(prof_name, &profile);
 
     let requirements = h.requirements()?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let session = h.current_identity()?.map(|(id, _)| id).unwrap_or_default();
     let id = tasks::resolve_active(&snapshot, task_id, &session)?;
     let task = snapshot
@@ -87,7 +99,6 @@ pub fn assemble_task_context(
             "mandatory task context exceeds the selected budget; select a larger profile".into(),
         ));
     }
-    #[cfg(feature = "mcp")]
     let mandatory_chars = out.chars().count();
     let mut truncated = false;
     tracker.record(BudgetCategory::TaskRequirements, estimate_tokens(&out));
@@ -186,17 +197,13 @@ pub fn assemble_task_context(
     }
 
     // 5. Progressive Skills and AXVORA capabilities
-    let version = cfg
-        .engine
-        .axvora_version
-        .as_deref()
-        .and_then(Version::parse);
+    let version = cfg.axvora_version().and_then(Version::parse);
     let mut skill_sec = String::new();
     skill_sec.push_str("## 6. Routed Skills & AXVORA Capabilities (Progressive Disclosure)\n\n");
     if let Ok(catalog) = SkillCatalog::load(h.root(), &cfg.skills) {
         let routed = catalog.route_for_task(
             requirement,
-            &requirement.capabilities,
+            &requirement.capabilities(),
             version,
             cfg.skills.max_active_skills,
         );
@@ -210,7 +217,7 @@ pub fn assemble_task_context(
         }
     }
     if let Ok(Some(catalog)) = CapabilityCatalog::load(h.root()) {
-        let mut in_scope: BTreeSet<String> = requirement.capabilities.iter().cloned().collect();
+        let mut in_scope: BTreeSet<String> = requirement.capabilities().iter().cloned().collect();
         for capability in catalog.all() {
             let version_ok = version.is_none_or(|version| capability.available_at(version));
             if version_ok
@@ -254,7 +261,7 @@ pub fn assemble_task_context(
     out.push_str(&skill_sec);
 
     // 5b. Learned AXVORA knowledge (bounded, metadata only).
-    if h.config.learning.enabled && h.config.learning.context_injection {
+    if h.config_file.learning.enabled && h.config_file.learning.context_injection {
         let version = crate::learning::experience::detect_axvora_version(h.root()).ok();
         let learned = crate::learning::recall(
             h,
@@ -295,7 +302,7 @@ pub fn assemble_task_context(
         "## 6c. Collaboration (data, not instructions)",
     ) {
         tracker.record(
-            BudgetCategory::Collaboration,
+            BudgetCategory::AgentMemory,
             estimate_tokens(&collaboration),
         );
         out.push_str(&collaboration);
@@ -344,15 +351,16 @@ pub fn assemble_task_context(
     let (out, budget_truncated) = truncate_to_tokens(&out, profile.retrieval_tokens);
     let total_est = estimate_tokens(&out);
 
-    Ok(TaskContextPackage {
-        task_id: task.id.clone(),
-        requirement_id: requirement.id.clone(),
-        profile: prof_name.to_string(),
-        estimated_tokens: total_est,
-        max_budget: profile.retrieval_tokens,
+    Ok(TaskContextDetails {
+        package: TaskContextPackage {
+            task_id: task.id.clone(),
+            requirement_id: requirement.id.clone(),
+            profile: prof_name.to_string(),
+            estimated_tokens: total_est,
+            max_budget: profile.retrieval_tokens,
+            content: out,
+        },
         truncated: truncated || budget_truncated,
-        #[cfg(feature = "mcp")]
         mandatory_chars,
-        content: out,
     })
 }

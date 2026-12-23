@@ -24,7 +24,7 @@ pub(super) fn prune_executions(executions: &mut Vec<GoalExecution>) {
 /// Release a hold after a conclusively pre-execution failure and record the
 /// task failure. Never called when a process may have run.
 pub(super) fn abort(h: &Harness, id: &str, execution_id: &str, note: &str) -> Result<()> {
-    let task = h.mutate(|snapshot| {
+    let task = h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         let Some(position) = goal
             .executions
@@ -49,7 +49,7 @@ pub(super) fn abort(h: &Harness, id: &str, execution_id: &str, note: &str) -> Re
     })?;
     if let Some(task) = task {
         let started = h
-            .snapshot()?
+            .snapshot_full()?
             .tasks
             .by_id(&task)
             .is_some_and(|task| task.status == TaskStatus::InProgress);
@@ -65,7 +65,7 @@ pub fn recover(h: &Harness, id: &str) -> Result<Vec<String>> {
     // Existing authoritative task recovery runs first; this only reconciles
     // the goal attempt ledger against the resulting task state.
     h.recover_expired_lease()?;
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let active: Vec<(String, bool)> = snapshot
             .tasks
             .tasks

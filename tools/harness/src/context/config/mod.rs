@@ -40,8 +40,95 @@ pub struct ContextConfig {
     pub memory: MemoryConfig,
     #[serde(default)]
     pub analytics: AnalyticsConfig,
+}
+
+/// Engine settings including additive version routing (0.2.1+).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct EngineConfigFile {
+    #[serde(flatten)]
+    pub core: EngineConfig,
+    /// Target AXVORA application version for version-aware routing.
+    #[serde(default)]
+    pub axvora_version: Option<String>,
+}
+
+impl Default for EngineConfigFile {
+    fn default() -> Self {
+        Self {
+            core: EngineConfig::default(),
+            axvora_version: None,
+        }
+    }
+}
+
+/// Full on-disk context config including additive 0.2.1 sections.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ContextConfigFile {
+    #[serde(default = "default_schema")]
+    pub schema: u32,
+    #[serde(default = "default_project")]
+    pub project: String,
+    #[serde(default)]
+    pub engine: EngineConfigFile,
+    #[serde(default)]
+    pub context: ContextProfilesSection,
+    #[serde(default)]
+    pub graph: GraphConfig,
+    #[serde(default)]
+    pub indexing: IndexingConfig,
+    #[serde(default)]
+    pub repomap: RepoMapConfig,
+    #[serde(default)]
+    pub rtk: RtkConfig,
+    #[serde(default)]
+    pub skills: SkillsConfig,
+    #[serde(default)]
+    pub memory: MemoryConfig,
+    #[serde(default)]
+    pub analytics: AnalyticsConfig,
     #[serde(default)]
     pub embeddings: EmbeddingsConfig,
+}
+
+impl ContextConfigFile {
+    pub fn to_public(&self) -> ContextConfig {
+        ContextConfig {
+            schema: self.schema,
+            project: self.project.clone(),
+            engine: self.engine.core.clone(),
+            context: self.context.clone(),
+            graph: self.graph.clone(),
+            indexing: self.indexing.clone(),
+            repomap: self.repomap.clone(),
+            rtk: self.rtk.clone(),
+            skills: self.skills.clone(),
+            memory: self.memory.clone(),
+            analytics: self.analytics.clone(),
+        }
+    }
+
+    pub fn axvora_version(&self) -> Option<&str> {
+        self.engine.axvora_version.as_deref()
+    }
+}
+
+impl Default for ContextConfigFile {
+    fn default() -> Self {
+        Self {
+            schema: default_schema(),
+            project: default_project(),
+            engine: EngineConfigFile::default(),
+            context: ContextProfilesSection::default(),
+            graph: GraphConfig::default(),
+            indexing: IndexingConfig::default(),
+            repomap: RepoMapConfig::default(),
+            rtk: RtkConfig::default(),
+            skills: SkillsConfig::default(),
+            memory: MemoryConfig::default(),
+            analytics: AnalyticsConfig::default(),
+            embeddings: EmbeddingsConfig::default(),
+        }
+    }
 }
 
 fn default_schema() -> u32 {
@@ -66,7 +153,6 @@ impl Default for ContextConfig {
             skills: SkillsConfig::default(),
             memory: MemoryConfig::default(),
             analytics: AnalyticsConfig::default(),
-            embeddings: EmbeddingsConfig::default(),
         }
     }
 }
@@ -76,9 +162,6 @@ impl Default for ContextConfig {
 pub struct EngineConfig {
     #[serde(default = "default_version")]
     pub version: String,
-    /// Target AXVORA application version for version-aware routing.
-    #[serde(default)]
-    pub axvora_version: Option<String>,
     #[serde(default = "default_true")]
     pub local_first: bool,
     #[serde(default = "default_true")]
@@ -99,7 +182,6 @@ impl Default for EngineConfig {
     fn default() -> Self {
         Self {
             version: default_version(),
-            axvora_version: None,
             local_first: true,
             deterministic_first: true,
             allow_remote_llm: false,
@@ -193,9 +275,14 @@ pub struct ContextProfile {
 
 /// Load configuration from `.harness/context/config.toml` relative to the repository root.
 pub fn load_config(root: &Path) -> Result<ContextConfig> {
+    Ok(load_config_file(root)?.to_public())
+}
+
+/// Load the full context configuration including additive sections.
+pub fn load_config_file(root: &Path) -> Result<ContextConfigFile> {
     let path = config_path(root);
     if !path.is_file() {
-        return Ok(ContextConfig::default());
+        return Ok(ContextConfigFile::default());
     }
     let text = fs::read_to_string(&path)
         .map_err(|e| HarnessError::Config(format!("failed to read {}: {e}", path.display())))?;

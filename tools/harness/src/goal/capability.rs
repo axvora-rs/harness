@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use serde::Deserialize;
 
 use crate::capability::Version;
-use crate::context::{SkillCatalog, load_config};
+use crate::context::{SkillCatalog, load_config_file};
 use crate::error::{HarnessError, Result};
 use crate::model::{Goal, RequirementsFile, RoutingEvidence, SkillLock, Task};
 use crate::opencode::{McpServerEntry, ScopeSources, TaskScope, scope_from_route};
@@ -51,15 +51,19 @@ pub fn route(
     goal: &Goal,
     task: Option<&Task>,
 ) -> Result<CapabilityRoute> {
-    let cfg = load_config(h.root())?;
+    let cfg = load_config_file(h.root())?;
     let in_scope = task
         .map(|task| vec![task.requirement.clone()])
         .unwrap_or_else(|| goal.requirements.clone());
     let mut tags: BTreeSet<&str> = BTreeSet::new();
-    let mut capabilities: BTreeSet<&str> = BTreeSet::new();
+    let capability_owned: Vec<String> = in_scope
+        .iter()
+        .filter_map(|id| requirements.by_id(id))
+        .flat_map(|requirement| requirement.capabilities())
+        .collect();
+    let capabilities: BTreeSet<&str> = capability_owned.iter().map(String::as_str).collect();
     for requirement in in_scope.iter().filter_map(|id| requirements.by_id(id)) {
         tags.extend(requirement.tags.iter().map(String::as_str));
-        capabilities.extend(requirement.capabilities.iter().map(String::as_str));
     }
 
     let skill_catalog = SkillCatalog::load(h.root(), &cfg.skills)?;
@@ -82,7 +86,7 @@ pub fn route(
     for entry in &lock.skills {
         allow = allow.allow(&format!("skill:{}", entry.name));
     }
-    for pattern in &h.config.goals.mcp_allow {
+    for pattern in &h.config_file.goals.mcp_allow {
         allow = allow.allow(pattern);
     }
 
@@ -92,7 +96,7 @@ pub fn route(
         task,
         &capabilities,
         &cfg,
-        h.config.goals.max_mcp_tools,
+        h.config_file.goals.max_mcp_tools,
         &inventory,
     );
     request.explicit = records
@@ -205,7 +209,7 @@ fn route_request(
     goal: &Goal,
     task: Option<&Task>,
     capabilities: &BTreeSet<&str>,
-    cfg: &crate::context::ContextConfig,
+    cfg: &crate::context::ContextConfigFile,
     max_tools: usize,
     inventory: &McpInventory,
 ) -> RouteRequest {
@@ -222,11 +226,7 @@ fn route_request(
         capabilities.iter().copied().collect::<Vec<_>>().join(" ")
     ));
     request.mcp_query = request.query.clone();
-    request.version = cfg
-        .engine
-        .axvora_version
-        .as_deref()
-        .and_then(Version::parse);
+    request.version = cfg.axvora_version().and_then(Version::parse);
     request.max_skills = MAX_SKILLS.min(cfg.skills.max_active_skills.max(1));
     request.max_tools = max_tools;
     request.token_budget = TOKEN_BUDGET;
@@ -260,7 +260,7 @@ struct McpInventoryDocument {
 }
 
 fn inventory_path(h: &Harness) -> Option<PathBuf> {
-    match &h.config.goals.mcp_inventory {
+    match &h.config_file.goals.mcp_inventory {
         Some(path) => Some(h.root().join(path)),
         None => {
             let default = h.root().join(".harness/mcp-inventory.json");

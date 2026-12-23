@@ -4,7 +4,7 @@ use jiff::Timestamp;
 
 use crate::error::{HarnessError, Result};
 use crate::model::{Requirement, Task, TaskStatus};
-use crate::store::{Snapshot, now_rfc3339, parse_timestamp, sha256_hex};
+use crate::store::{EngineSnapshot, now_rfc3339, parse_timestamp, sha256_hex};
 
 /// Task id derived from a requirement id.
 pub fn task_id(requirement_id: &str) -> String {
@@ -27,7 +27,7 @@ pub(super) fn transition(task: &mut Task, next: TaskStatus) -> Result<()> {
 
 /// Resolve an explicitly requested task or the active task.
 pub fn resolve_active(
-    snapshot: &Snapshot,
+    snapshot: &EngineSnapshot,
     requested: Option<&str>,
     session: &str,
 ) -> Result<String> {
@@ -52,7 +52,7 @@ pub fn resolve_active(
     Ok(active)
 }
 
-pub(super) fn clear_active(snapshot: &mut Snapshot, session: &str, task: &str) {
+pub(super) fn clear_active(snapshot: &mut EngineSnapshot, session: &str, task: &str) {
     if snapshot
         .state
         .active_tasks

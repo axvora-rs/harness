@@ -13,14 +13,14 @@ use crate::{
         discovery::DiscoveryReport,
         ids::{AgentId, ModelAlias, ModelId, RuntimeId},
     },
-    model::{AgentAdapter, HarnessConfig},
+    model::{AgentAdapterFile, HarnessConfigFile},
     opencode,
 };
 
 use super::{AgentEntry, AgentRegistry, ModelEntry, RuntimeEntry, descriptor_for};
 
 impl AgentRegistry {
-    pub(super) fn merge_runtimes(&mut self, config: &HarnessConfig, discovery: DiscoveryReport) {
+    pub(super) fn merge_runtimes(&mut self, config: &HarnessConfigFile, discovery: DiscoveryReport) {
         for inventory in discovery.runtimes {
             let configured = config.runtimes.get(inventory.id.as_str());
             let settings = configured.cloned().unwrap_or_default();
@@ -101,7 +101,7 @@ impl AgentRegistry {
         }
     }
 
-    pub(super) fn merge_models(&mut self, config: &HarnessConfig) {
+    pub(super) fn merge_models(&mut self, config: &HarnessConfigFile) {
         for (alias, definition) in &config.models {
             let Ok(alias_id) = ModelAlias::new(alias.clone()) else {
                 self.error(format!("model alias '{alias}' is not a valid identifier"));
@@ -142,7 +142,7 @@ impl AgentRegistry {
         }
     }
 
-    pub(super) fn merge_agents(&mut self, config: &HarnessConfig) {
+    pub(super) fn merge_agents(&mut self, config: &HarnessConfigFile) {
         let discovered: Vec<AgentDescriptor> = self
             .runtimes
             .values()
@@ -163,10 +163,10 @@ impl AgentRegistry {
                 agent.id.clone(),
                 AgentEntry {
                     id: agent.id,
-                    definition: AgentAdapter {
+                    definition: AgentAdapterFile {
                         runtime: agent.runtime.map(|runtime| runtime.to_string()),
                         enabled: false,
-                        ..AgentAdapter::default()
+                        ..AgentAdapterFile::default()
                     },
                     source: InventorySource::Discovered,
                 },

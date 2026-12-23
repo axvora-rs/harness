@@ -1,10 +1,10 @@
 use crate::model::{Requirement, Task};
-use crate::store::Snapshot;
+use crate::store::EngineSnapshot;
 
 pub(super) fn render(
     task: &Task,
     requirement: &Requirement,
-    snapshot: &Snapshot,
+    snapshot: &EngineSnapshot,
     profile: &str,
     budget: usize,
 ) -> String {

@@ -147,7 +147,7 @@ pub fn validate(
 
         if let Some(catalog) = catalog {
             for capability in &requirement.capabilities {
-                if catalog.get(capability).is_none() {
+                if catalog.get(capability.as_str()).is_none() {
                     issues.push(SpecIssue::error(
                         "capability-unknown",
                         id,

@@ -282,7 +282,7 @@ pub fn extract_from_envelope(
     experience_id: &str,
     envelope: ExtractionEnvelope,
 ) -> Result<ExtractReport> {
-    let config = &h.config.learning;
+    let config = &h.config_file.learning;
     config.validate()?;
     if envelope.artifacts.is_empty() {
         return Err(HarnessError::Usage(

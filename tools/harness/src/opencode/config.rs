@@ -26,13 +26,6 @@ pub enum OpenCodeDataPolicy {
     LocalOllama,
     /// Pin the selected model to a configured local Unsloth endpoint.
     LocalUnsloth,
-    /// Explicitly use the caller's installed OpenCode provider configuration.
-    ///
-    /// This is an authorization decision made by the caller after checking a
-    /// provider allowlist and the task's data classification. The adapter
-    /// inherits the caller's OpenCode environment so provider credentials keep
-    /// working; it never reads, copies, or writes credentials itself.
-    ExternalAuthorized,
 }
 
 /// Configuration for one explicit OpenCode model and project directory.
@@ -109,12 +102,18 @@ impl OpenCodeConfig {
         self
     }
 
-    /// Name the external provider authorized for
-    /// [`OpenCodeDataPolicy::ExternalAuthorized`].
+    /// Authorize an external provider by name (SemVer-stable stand-in for a
+    /// dedicated data-policy variant). Presence of this field marks the run as
+    /// externally authorized.
     #[must_use]
     pub fn with_external_provider(mut self, provider: impl Into<String>) -> Self {
         self.external_provider = Some(provider.into());
         self
+    }
+
+    /// Whether this config authorizes an external provider.
+    pub(crate) fn uses_external_provider(&self) -> bool {
+        self.external_provider.is_some()
     }
 
     /// Select an installed OpenCode agent profile.

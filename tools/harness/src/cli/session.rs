@@ -229,7 +229,7 @@ pub(super) fn handoff(h: &Harness, notes: Vec<String>, print: bool) -> Result<()
     if print {
         println!("{}", std::fs::read_to_string(path)?);
     }
-    if h.config.learning.enabled && h.config.learning.curate_on_handoff {
+    if h.config_file.learning.enabled && h.config_file.learning.curate_on_handoff {
         let options = crate::learning::curator::CuratorOptions {
             dry_run: false,
             current_version: crate::learning::experience::detect_axvora_version(h.root()).ok(),

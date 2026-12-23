@@ -17,7 +17,7 @@ pub fn fail(
     message: &str,
 ) -> Result<String> {
     let session = h.ensure_session(None)?;
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let id = resolve_active(snapshot, task_id, &session)?;
         let task = snapshot
             .tasks
@@ -54,7 +54,7 @@ pub fn block(
     reason: &str,
 ) -> Result<String> {
     let session = h.ensure_session(None)?;
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let id = resolve_active(snapshot, task_id, &session)?;
         let task = snapshot
             .tasks
@@ -91,7 +91,7 @@ pub fn block(
 
 /// Clear a blocker by blocker id or by task id.
 pub fn unblock(h: &Harness, target: &str) -> Result<Vec<String>> {
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let mut cleared = Vec::new();
         let now = now_rfc3339();
         for blocker in &mut snapshot.blockers.blockers {
@@ -142,7 +142,7 @@ pub fn unblock(h: &Harness, target: &str) -> Result<Vec<String>> {
 /// Retry a failed task.
 pub fn retry(h: &Harness, task_id: Option<&str>, reset_attempts: bool) -> Result<String> {
     let session = h.ensure_session(None)?;
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let id = task_id
             .map(str::to_owned)
             .or_else(|| snapshot.state.active_tasks.get(&session).cloned())
@@ -188,7 +188,7 @@ pub fn retry(h: &Harness, task_id: Option<&str>, reset_attempts: bool) -> Result
 pub fn heartbeat(h: &Harness, task_id: Option<&str>) -> Result<u64> {
     let session = h.ensure_session(None)?;
     let expires = plus_seconds(h.config.execution.lease_secs);
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let id = super::resolve_active(snapshot, task_id, &session)?;
         let task = snapshot
             .tasks
@@ -214,7 +214,7 @@ pub fn heartbeat(h: &Harness, task_id: Option<&str>) -> Result<u64> {
 
 /// Load one task.
 pub fn show(h: &Harness, id: &str) -> Result<Task> {
-    h.snapshot()?
+    h.snapshot_full()?
         .tasks
         .by_id(id)
         .cloned()

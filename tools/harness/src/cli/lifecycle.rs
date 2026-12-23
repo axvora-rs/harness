@@ -10,7 +10,7 @@ use crate::store::Harness;
 use super::print_json;
 
 pub(super) fn status(h: &Harness, json: bool) -> Result<()> {
-    let report = crate::audit::status(h)?;
+    let (report, goals) = crate::audit::status_with_goals(h)?;
     if json {
         print_json(&serde_json::json!({
             "session": report.session,
@@ -22,8 +22,8 @@ pub(super) fn status(h: &Harness, json: bool) -> Result<()> {
             "verified_requirements": report.verified,
             "active_requirements": report.active,
             "completed_this_session": report.completed_this_session,
-            "goals": report.goal_counts,
-            "open_goal_blockers": report.open_goal_blockers,
+            "goals": goals.goal_counts,
+            "open_goal_blockers": goals.open_goal_blockers,
         }))
     } else {
         println!("AXVORA harness status");
@@ -44,7 +44,7 @@ pub(super) fn status(h: &Harness, json: bool) -> Result<()> {
             report.verified, report.active, report.coverage_percent
         );
         println!("  open blockers: {}", report.open_blockers);
-        println!("  open goal blockers: {}", report.open_goal_blockers);
+        println!("  open goal blockers: {}", goals.open_goal_blockers);
         println!(
             "  completed this session: {}",
             report.completed_this_session
@@ -52,7 +52,7 @@ pub(super) fn status(h: &Harness, json: bool) -> Result<()> {
         for (status, count) in report.task_counts {
             println!("  tasks {status}: {count}");
         }
-        for (status, count) in report.goal_counts {
+        for (status, count) in goals.goal_counts {
             println!("  goals {status}: {count}");
         }
         Ok(())
@@ -95,7 +95,7 @@ pub(super) fn check(h: &Harness, tier: GateTier, task: Option<String>) -> Result
     }
     let target = match task {
         Some(id) => {
-            let snapshot = h.snapshot()?;
+            let snapshot = h.snapshot_full()?;
             let task = snapshot
                 .tasks
                 .by_id(&id)

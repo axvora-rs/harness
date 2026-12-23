@@ -44,7 +44,7 @@ pub(super) fn scenario_concurrency() -> Result<(bool, String)> {
         handles.push(std::thread::spawn(move || -> Result<()> {
             let h = Harness::open(&path)?;
             for _ in 0..5 {
-                h.mutate(|snapshot| {
+                h.mutate_full(|snapshot| {
                     snapshot.state.tasks_completed_this_session += 1;
                     Ok(())
                 })?;
@@ -58,7 +58,7 @@ pub(super) fn scenario_concurrency() -> Result<(bool, String)> {
             Err(_) => return check(false, "worker thread panicked".to_owned()),
         }
     }
-    let snapshot = fixture.h()?.snapshot()?;
+    let snapshot = fixture.h()?.snapshot_full()?;
     check(
         snapshot.state.tasks_completed_this_session == 10,
         format!(
@@ -171,7 +171,7 @@ pub(super) fn scenario_self_fingerprint() -> Result<(bool, String)> {
         .by_id("A")
         .ok_or_else(|| HarnessError::Config("missing A".to_owned()))?;
     let before = evidence::fingerprint(&h, requirement, &gates_file)?;
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         snapshot.state.tasks_completed_this_session += 1;
         Ok(())
     })?;
@@ -194,7 +194,7 @@ pub(super) fn scenario_verified_reopened() -> Result<(bool, String)> {
     drive_to_verified(&h, "T-A")?;
     fixture.write_file("src/lib.rs", "pub fn value() -> u32 { 2 }\n")?;
     tasks::sync(&h)?;
-    let status = h.snapshot()?.tasks.by_id("T-A").map(|task| task.status);
+    let status = h.snapshot_full()?.tasks.by_id("T-A").map(|task| task.status);
     check(
         status == Some(crate::model::TaskStatus::Ready),
         format!("status after source change: {status:?}"),

@@ -33,9 +33,25 @@ pub struct ExecutionConfig {
     pub stale_lock_secs: u64,
     #[serde(default = "default_worktree_root")]
     pub worktree_root: String,
+}
+
+/// Execution settings including additive concurrency controls (0.2.1+).
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ExecutionConfigFile {
+    #[serde(flatten)]
+    pub core: ExecutionConfig,
     /// Concurrent agent executions allowed before new runs are refused.
     #[serde(default = "default_max_concurrent_agents")]
     pub max_concurrent_agents: u32,
+}
+
+impl Default for ExecutionConfigFile {
+    fn default() -> Self {
+        Self {
+            core: ExecutionConfig::default(),
+            max_concurrent_agents: default_max_concurrent_agents(),
+        }
+    }
 }
 
 fn default_max_attempts() -> u32 {
@@ -192,7 +208,6 @@ impl Default for ExecutionConfig {
             lock_timeout_ms: default_lock_timeout_ms(),
             stale_lock_secs: default_stale_lock_secs(),
             worktree_root: default_worktree_root(),
-            max_concurrent_agents: default_max_concurrent_agents(),
         }
     }
 }
@@ -237,6 +252,24 @@ pub struct AgentAdapter {
     pub delegation: String,
     #[serde(default)]
     pub notes: Vec<String>,
+}
+
+impl Default for AgentAdapter {
+    fn default() -> Self {
+        Self {
+            entrypoint: String::new(),
+            resume: String::new(),
+            delegation: String::new(),
+            notes: Vec::new(),
+        }
+    }
+}
+
+/// Agent adapter with additive routing fields (0.2.1+).
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct AgentAdapterFile {
+    #[serde(flatten)]
+    pub core: AgentAdapter,
     /// Runtime id from `[runtimes]`.
     #[serde(default)]
     pub runtime: Option<String>,
@@ -261,13 +294,10 @@ pub struct AgentAdapter {
     pub tags: Vec<String>,
 }
 
-impl Default for AgentAdapter {
+impl Default for AgentAdapterFile {
     fn default() -> Self {
         Self {
-            entrypoint: String::new(),
-            resume: String::new(),
-            delegation: String::new(),
-            notes: Vec::new(),
+            core: AgentAdapter::default(),
             runtime: None,
             model: None,
             profile: None,
@@ -280,7 +310,13 @@ impl Default for AgentAdapter {
     }
 }
 
-/// Root harness configuration.
+impl AgentAdapterFile {
+    pub fn to_public(&self) -> AgentAdapter {
+        self.core.clone()
+    }
+}
+
+/// Root harness configuration (0.2.0 public shape).
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct HarnessConfig {
     #[serde(default = "schema_default")]
@@ -289,6 +325,37 @@ pub struct HarnessConfig {
     pub project: String,
     #[serde(default)]
     pub execution: ExecutionConfig,
+    #[serde(default)]
+    pub evidence: EvidenceConfig,
+    #[serde(default)]
+    pub agents: BTreeMap<String, AgentAdapter>,
+}
+
+fn default_project() -> String {
+    "AXVORA".to_owned()
+}
+
+impl Default for HarnessConfig {
+    fn default() -> Self {
+        Self {
+            schema: SCHEMA,
+            project: default_project(),
+            execution: ExecutionConfig::default(),
+            evidence: EvidenceConfig::default(),
+            agents: BTreeMap::new(),
+        }
+    }
+}
+
+/// Full on-disk harness configuration including additive 0.2.1 sections.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct HarnessConfigFile {
+    #[serde(default = "schema_default")]
+    pub schema: u32,
+    #[serde(default = "default_project")]
+    pub project: String,
+    #[serde(default)]
+    pub execution: ExecutionConfigFile,
     #[serde(default)]
     pub evidence: EvidenceConfig,
     #[serde(default)]
@@ -301,7 +368,7 @@ pub struct HarnessConfig {
     #[serde(default)]
     pub mcp_tools: McpToolPolicy,
     #[serde(default)]
-    pub agents: BTreeMap<String, AgentAdapter>,
+    pub agents: BTreeMap<String, AgentAdapterFile>,
     /// Agent runtime adapters keyed by runtime id.
     #[serde(default)]
     pub runtimes: BTreeMap<String, RuntimeSettings>,
@@ -315,16 +382,28 @@ pub struct HarnessConfig {
     pub workflows: BTreeMap<String, WorkflowDefinition>,
 }
 
-fn default_project() -> String {
-    "AXVORA".to_owned()
+impl HarnessConfigFile {
+    pub fn to_public(&self) -> HarnessConfig {
+        HarnessConfig {
+            schema: self.schema,
+            project: self.project.clone(),
+            execution: self.execution.core.clone(),
+            evidence: self.evidence.clone(),
+            agents: self
+                .agents
+                .iter()
+                .map(|(id, adapter)| (id.clone(), adapter.to_public()))
+                .collect(),
+        }
+    }
 }
 
-impl Default for HarnessConfig {
+impl Default for HarnessConfigFile {
     fn default() -> Self {
         Self {
             schema: SCHEMA,
             project: default_project(),
-            execution: ExecutionConfig::default(),
+            execution: ExecutionConfigFile::default(),
             evidence: EvidenceConfig::default(),
             learning: LearningConfig::default(),
             collaboration: CollaborationConfig::default(),

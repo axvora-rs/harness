@@ -30,7 +30,7 @@ pub fn sync(h: &Harness) -> Result<SyncReport> {
 
     // Reopen verified tasks whose evidence no longer matches the current source.
     let records = evidence::load_all(h)?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let mut stale_verified = Vec::new();
     for task in snapshot
         .tasks
@@ -56,7 +56,7 @@ pub fn sync(h: &Harness) -> Result<SyncReport> {
         }
     }
 
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let current_ids: Vec<String> = requirements
             .requirements
             .iter()

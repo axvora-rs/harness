@@ -100,7 +100,7 @@ pub(super) struct Access {
 impl Access {
     pub(super) fn load(root: &Path) -> Result<Self> {
         let policy = if root.join(".harness/config.toml").try_exists()? {
-            Harness::open(root)?.config.mcp_tools
+            Harness::open(root)?.config_file.mcp_tools
         } else {
             McpToolPolicy::default()
         };

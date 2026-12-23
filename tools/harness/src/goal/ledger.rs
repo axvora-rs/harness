@@ -25,8 +25,8 @@ pub struct Charge {
 /// Hold budget before a model call.
 pub fn reserve(h: &Harness, id: &str, tokens: u64, calls: u64) -> Result<String> {
     let session = h.ensure_session(None)?;
-    let ttl = h.config.goals.reservation_ttl_secs;
-    h.mutate(|snapshot| {
+    let ttl = h.config_file.goals.reservation_ttl_secs;
+    h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         let reservation = budget::reserve(goal, &session, tokens, calls, ttl)?;
         touch(goal);
@@ -37,8 +37,8 @@ pub fn reserve(h: &Harness, id: &str, tokens: u64, calls: u64) -> Result<String>
 /// Settle a reservation exactly once and bound stored entries.
 pub fn settle(h: &Harness, id: &str, charge: Charge) -> Result<UsageEntry> {
     let session = h.ensure_session(None)?;
-    let max_entries = h.config.goals.max_usage_entries;
-    h.mutate(|snapshot| {
+    let max_entries = h.config_file.goals.max_usage_entries;
+    h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         let entry = budget::settle(
             goal,
@@ -80,7 +80,7 @@ pub fn increase(
     attempts: u64,
     seconds: u64,
 ) -> Result<Goal> {
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         budget::increase(goal, actor, tokens, calls, attempts, seconds)?;
         Ok(goal.clone())

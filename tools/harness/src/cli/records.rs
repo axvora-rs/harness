@@ -205,7 +205,7 @@ pub(super) fn gc(h: &Harness, dry_run: bool) -> Result<()> {
 
     let retention = Duration::from_secs(h.config.evidence.retention_days.saturating_mul(86_400));
     let cutoff = SystemTime::now().checked_sub(retention);
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let verified: std::collections::BTreeSet<String> = snapshot
         .tasks
         .tasks

@@ -51,8 +51,8 @@ impl SkillRecord {
         trust: TrustLevel,
     ) -> Result<Self, super::RoutingError> {
         let id = ResourceId::new(super::ResourceKind::Skill, &metadata.id)?;
-        let since_raw = metadata.since.as_deref();
-        let until_raw = metadata.until.as_deref();
+        let since_raw = metadata.since();
+        let until_raw = metadata.until();
         let since = since_raw.and_then(Version::parse);
         let until = until_raw.and_then(Version::parse);
         let version_bound_invalid =
@@ -67,7 +67,7 @@ impl SkillRecord {
             },
         )
         .with_summary(metadata.description.clone())
-        .with_capabilities(metadata.capabilities.iter().cloned());
+        .with_capabilities(metadata.capabilities().map(str::to_owned));
         descriptor.tags = metadata.activation_tags.iter().cloned().collect();
         descriptor.version = since_raw.map(str::to_owned);
         Ok(Self {
@@ -373,10 +373,10 @@ pub fn records_from_lock(
         };
         let (approval, trust) = review_state(&entry.review);
         let mut record = SkillRecord::from_metadata(metadata, scope, approval, trust)?;
-        for dependency in &entry.dependencies {
+        for dependency in entry.dependencies() {
             record.dependencies.insert(dependency.parse()?);
         }
-        record.required_tools = entry.required_tools.iter().cloned().collect();
+        record.required_tools = entry.required_tools().into_iter().collect();
         records.push(record);
     }
     Ok(records)

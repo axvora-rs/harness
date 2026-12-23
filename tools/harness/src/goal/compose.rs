@@ -55,7 +55,7 @@ pub struct ContinuationPrompt {
 pub fn compose(h: &Harness, id: &str) -> Result<ContinuationPrompt> {
     let session = h.ensure_session(None)?;
     let goal = super::show(h, id)?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let summary = review::review(h, id)?;
     let requirements = h.requirements()?;
     let gates = h.gates()?;
@@ -145,7 +145,7 @@ pub fn compose_validated(h: &Harness, id: &str) -> Result<ContinuationPrompt> {
 }
 
 fn record(h: &Harness, artifact: &ContinuationPrompt, skills: &[String]) -> Result<()> {
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let goal = snapshot
             .state
             .goals

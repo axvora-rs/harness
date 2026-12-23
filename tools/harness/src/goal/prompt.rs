@@ -103,7 +103,7 @@ pub struct PromptMeta<'a> {
 pub fn validate(h: &Harness, meta: PromptMeta<'_>) -> Result<PromptValidation> {
     let mut validation = PromptValidation::default();
     let session = h.ensure_session(None)?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let Some(goal) = snapshot.state.goals.by_id(meta.goal) else {
         validation.error("unknown_goal", format!("goal {} does not exist", meta.goal));
         return Ok(validation.finish());

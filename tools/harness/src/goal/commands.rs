@@ -6,7 +6,7 @@
 
 use crate::error::{HarnessError, Result};
 use crate::model::{AcceptanceCriterion, Goal, GoalRole, GoalStatus};
-use crate::store::{Harness, Snapshot, compact_now, now_rfc3339};
+use crate::store::{Harness, EngineSnapshot, compact_now, now_rfc3339};
 
 /// Longest accepted objective, matching Codex's goal objective bound.
 pub const MAX_OBJECTIVE_CHARS: usize = 4_000;
@@ -34,7 +34,7 @@ pub struct CreateRequest {
     pub duration_limit_secs: Option<u64>,
 }
 
-pub(super) fn goal_mut<'a>(snapshot: &'a mut Snapshot, id: &str) -> Result<&'a mut Goal> {
+pub(super) fn goal_mut<'a>(snapshot: &'a mut EngineSnapshot, id: &str) -> Result<&'a mut Goal> {
     snapshot
         .state
         .goals
@@ -42,7 +42,7 @@ pub(super) fn goal_mut<'a>(snapshot: &'a mut Snapshot, id: &str) -> Result<&'a m
         .ok_or_else(|| HarnessError::Usage(format!("unknown goal {id}")))
 }
 
-pub(super) fn goal_ref<'a>(snapshot: &'a Snapshot, id: &str) -> Result<&'a Goal> {
+pub(super) fn goal_ref<'a>(snapshot: &'a EngineSnapshot, id: &str) -> Result<&'a Goal> {
     snapshot
         .state
         .goals
@@ -79,7 +79,7 @@ pub fn create(h: &Harness, request: CreateRequest) -> Result<Goal> {
         }
     }
     let session = h.ensure_session(None)?;
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let stamp = compact_now();
         let id = snapshot.state.goals.next_id(&stamp);
         let now = now_rfc3339();
@@ -156,7 +156,7 @@ pub fn create(h: &Harness, request: CreateRequest) -> Result<Goal> {
 
 /// Goals, newest first. Terminal goals are hidden unless `all`.
 pub fn list(h: &Harness, all: bool) -> Result<Vec<Goal>> {
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let mut goals: Vec<Goal> = snapshot
         .state
         .goals
@@ -170,7 +170,7 @@ pub fn list(h: &Harness, all: bool) -> Result<Vec<Goal>> {
 
 /// Reopen a completed goal whose completion fingerprint is stale.
 pub fn refresh(h: &Harness, id: &str) -> Result<bool> {
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let goal = goal_ref(&snapshot, id)?.clone();
     if goal.status != GoalStatus::Completed {
         return Ok(false);
@@ -180,7 +180,7 @@ pub fn refresh(h: &Harness, id: &str) -> Result<bool> {
     if super::completion::claim_is_fresh(&goal, &current) {
         return Ok(false);
     }
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         if goal.status != GoalStatus::Completed {
             return Ok(false);
@@ -198,14 +198,14 @@ pub fn refresh(h: &Harness, id: &str) -> Result<bool> {
 /// One goal after refreshing any stale completion claim.
 pub fn show(h: &Harness, id: &str) -> Result<Goal> {
     refresh(h, id)?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     Ok(goal_ref(&snapshot, id)?.clone())
 }
 
 /// Explicitly authorize and activate a goal.
 pub fn activate(h: &Harness, id: &str, actor: &str, reason: Option<&str>) -> Result<Goal> {
     let session = h.ensure_session(None)?;
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         super::lifecycle::activate(goal, actor, reason)?;
         let now = now_rfc3339();
@@ -242,7 +242,7 @@ fn transition(
     actor: &str,
     reason: Option<&str>,
 ) -> Result<Goal> {
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         super::lifecycle::transition(goal, to, actor, reason)?;
         Ok(goal.clone())
@@ -268,7 +268,7 @@ pub fn revise(h: &Harness, id: &str, revision: Revision) -> Result<Goal> {
             "revising a goal requires an authorizing actor".to_owned(),
         ));
     }
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         if let Some(objective) = &revision.objective {
             let objective = objective.trim();

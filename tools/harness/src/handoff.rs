@@ -9,7 +9,7 @@ use crate::store::{Harness, now_rfc3339};
 
 /// Render the handoff document.
 pub fn render(h: &Harness, notes: &[String]) -> Result<String> {
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let requirements = h.requirements()?;
     let records = evidence::load_all(h)?;
     let active_task = h.current_active_task(&snapshot);
@@ -217,7 +217,7 @@ pub fn render(h: &Harness, notes: &[String]) -> Result<String> {
         .unwrap_or_else(|| "Run `just harness-next`.".to_owned());
     out.push_str(&format!("```sh\n{next}\n```\n\n"));
 
-    if h.config.learning.enabled && h.config.learning.context_injection {
+    if h.config_file.learning.enabled && h.config_file.learning.context_injection {
         let mut learned = String::new();
         if let Some(requirement) = active_task
             .as_ref()

@@ -40,7 +40,7 @@ fn issue_lease(
 pub fn start(h: &Harness, task_id: Option<&str>) -> Result<StartOutcome> {
     let requirements = h.requirements()?;
     let session = h.ensure_session(None)?;
-    let outcome = h.mutate(|snapshot| {
+    let outcome = h.mutate_full(|snapshot| {
         graph::refresh_readiness(&mut snapshot.tasks);
         let completed = snapshot
             .state
@@ -210,7 +210,7 @@ pub fn release(h: &Harness, task_id: Option<&str>) -> Result<String> {
 /// Release only while the supplied lease epoch is current.
 pub fn release_fenced(h: &Harness, task_id: Option<&str>, epoch: Option<u64>) -> Result<String> {
     let session = h.ensure_session(None)?;
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let id = resolve_active(snapshot, task_id, &session)?;
         let task = snapshot
             .tasks

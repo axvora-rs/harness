@@ -62,9 +62,46 @@ pub enum HookEventArg {
     Interrupt,
 }
 
-/// Plugin subcommands.
+/// Plugin subcommands (0.2.0 public shape).
 #[derive(Subcommand, Debug)]
 pub enum PluginCommand {
+    /// Negotiate capabilities with an allowlisted stdio plugin.
+    Negotiate {
+        /// Plugin program to spawn (must be allowlisted via `--allow`).
+        program: PathBuf,
+        /// Argument passed to the plugin program (repeatable).
+        #[arg(long = "arg")]
+        args: Vec<String>,
+        /// Allowlisted program path (repeatable, deny by default).
+        #[arg(long = "allow")]
+        allow: Vec<PathBuf>,
+        /// Capability the manifest must advertise (repeatable, snake_case).
+        #[arg(long = "require")]
+        require: Vec<String>,
+        /// Capability advertised by the presented manifest (repeatable).
+        #[arg(long = "capability")]
+        capability: Vec<String>,
+        /// Response timeout in seconds.
+        #[arg(long, default_value_t = 5)]
+        timeout_secs: u64,
+        /// Enable sandboxing with these writable directories (repeatable).
+        #[arg(long = "sandbox-write")]
+        sandbox_write: Vec<PathBuf>,
+        /// Read-confined directories under sandbox (repeatable, Linux).
+        #[arg(long = "sandbox-read")]
+        sandbox_read: Vec<PathBuf>,
+        /// Deny network access under sandbox (implies sandbox).
+        #[arg(long = "no-network")]
+        no_network: bool,
+        /// Explicitly run without sandbox (not recommended for untrusted plugins).
+        #[arg(long = "no-sandbox")]
+        no_sandbox: bool,
+    },
+}
+
+/// Full plugin CLI used by the binary (includes additive install/hook commands).
+#[derive(Subcommand, Debug)]
+pub enum AppPluginCommand {
     /// Negotiate capabilities with an allowlisted stdio plugin.
     Negotiate {
         /// Plugin program to spawn (must be allowlisted via `--allow`).

@@ -36,6 +36,11 @@ pub struct HybridRetriever<'a> {
     pub doc_index: Option<&'a DocIndex>,
     pub graph: Option<&'a KnowledgeGraph>,
     pub dirty_files: Option<&'a [String]>,
+}
+
+/// Hybrid retriever with optional embedding rerank (0.2.1+).
+pub struct EmbeddingHybridRetriever<'a> {
+    pub base: HybridRetriever<'a>,
     embedding: Option<&'a EmbeddingIndex>,
     embedding_query: Option<&'a [f32]>,
     embedding_weight: f64,
@@ -192,33 +197,34 @@ impl<'a> HybridRetriever<'a> {
             doc_index,
             graph,
             dirty_files,
-            embedding: None,
-            embedding_query: None,
-            embedding_weight: 0.0,
         }
     }
 
     /// Rerank the fused results with embedding similarity.
-    ///
-    /// The existing rank-fusion score and the max-normalized cosine score are
-    /// each scaled to `[0, 1]` and blended by `weight` (0 keeps the lexical
-    /// order exactly, 1 keeps only semantic ordering). Embeddings reorder
-    /// existing results; they never add new ones.
     #[must_use]
     pub fn with_embedding(
-        mut self,
+        self,
         index: &'a EmbeddingIndex,
         query: &'a [f32],
         weight: f64,
-    ) -> Self {
-        self.embedding = Some(index);
-        self.embedding_query = Some(query);
-        self.embedding_weight = weight;
-        self
+    ) -> EmbeddingHybridRetriever<'a> {
+        EmbeddingHybridRetriever {
+            base: self,
+            embedding: Some(index),
+            embedding_query: Some(query),
+            embedding_weight: weight,
+        }
     }
 
     /// Execute the available searches and combine their ranks.
     pub fn query(&self, query_str: &str, limit: usize) -> Vec<HybridResult> {
+        let results = self.collect_results(query_str);
+        let mut sorted: Vec<_> = results.into_values().collect();
+        sorted.sort_by(|a, b| b.rrf_score.total_cmp(&a.rrf_score));
+        sorted.into_iter().take(limit).collect()
+    }
+
+    fn collect_results(&self, query_str: &str) -> BTreeMap<ResultKey, HybridResult> {
         let mut results: BTreeMap<ResultKey, HybridResult> = BTreeMap::new();
         let mut candidates = Candidates::new();
 
@@ -384,6 +390,14 @@ impl<'a> HybridRetriever<'a> {
             }
         }
 
+        results
+    }
+}
+
+impl<'a> EmbeddingHybridRetriever<'a> {
+    /// Execute hybrid search and optionally rerank with embeddings.
+    pub fn query(&self, query_str: &str, limit: usize) -> Vec<HybridResult> {
+        let mut results = self.base.collect_results(query_str);
         if let (Some(index), Some(query)) = (self.embedding, self.embedding_query) {
             let scores = index.normalized_scores(query);
             if self.embedding_weight > 0.0 {
@@ -396,3 +410,4 @@ impl<'a> HybridRetriever<'a> {
         sorted.into_iter().take(limit).collect()
     }
 }
+

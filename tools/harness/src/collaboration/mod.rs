@@ -28,7 +28,7 @@ pub fn identity(h: &Harness) -> Result<Identity> {
         return Ok(Identity { session, agent });
     }
     let session = h.ensure_session(None)?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let agent = snapshot
         .state
         .sessions
@@ -41,8 +41,8 @@ pub fn identity(h: &Harness) -> Result<Identity> {
 
 /// Fail unless collaboration is enabled and configured within bounds.
 pub fn require_enabled(h: &Harness) -> Result<()> {
-    h.config.collaboration.validate()?;
-    if h.config.collaboration.enabled {
+    h.config_file.collaboration.validate()?;
+    if h.config_file.collaboration.enabled {
         Ok(())
     } else {
         Err(HarnessError::Config(

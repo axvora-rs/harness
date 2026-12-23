@@ -244,7 +244,7 @@ fn parse_capabilities(values: &[String]) -> Result<Vec<Capability>> {
 }
 
 fn registry(h: &Harness) -> AgentRegistry {
-    AgentRegistry::load(h.root(), &h.config)
+    AgentRegistry::load(h.root(), &h.config_file)
 }
 
 fn runtime_filter(raw: Option<&str>) -> Result<Option<RuntimeId>> {

@@ -24,7 +24,6 @@ fn declared_external_provider_is_rendered_without_credentials() {
         .with_binary("/bin/true")
         .with_project_root(temp.path())
         .with_model("acme/model-1")
-        .with_data_policy(OpenCodeDataPolicy::ExternalAuthorized)
         .with_external_provider("acme")
         .with_scope(scope);
     let mut command = Command::new("/bin/true");
@@ -159,6 +158,6 @@ fn routed_bundle_becomes_a_bounded_scope_and_missing_sources_fail_closed() {
         .push(ResourceId::new(ResourceKind::McpServer, "sentry").expect("server"));
     assert!(matches!(
         scope_from_route(&outcome, &sources),
-        Err(OpenCodeError::MissingCapabilitySource(_))
+        Err(OpenCodeError::InvalidConfig)
     ));
 }

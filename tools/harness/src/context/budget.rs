@@ -20,7 +20,6 @@ pub enum BudgetCategory {
     ConversationHistory,
     AgentMemory,
     ModelOutputReservation,
-    Collaboration,
 }
 
 impl BudgetCategory {
@@ -30,7 +29,6 @@ impl BudgetCategory {
             Self::TaskRequirements => "task_requirements",
             Self::ArchitecturePolicies => "architecture_policies",
             Self::Skills => "skills",
-            Self::Collaboration => "collaboration",
             Self::SourceCode => "source_code",
             Self::RetrievedDocumentation => "retrieved_documentation",
             Self::ToolDefinitions => "tool_definitions",

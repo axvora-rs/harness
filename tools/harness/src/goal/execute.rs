@@ -92,7 +92,7 @@ pub fn begin(h: &Harness, id: &str, tokens: u64, calls: u64) -> Result<Execution
         }
     };
 
-    let execution_id = h.mutate(|snapshot| {
+    let execution_id = h.mutate_full(|snapshot| {
         let stamp = compact_now();
         let execution_id = snapshot.state.goals.next_tagged_id("X", &stamp);
         let goal = goal_mut(snapshot, id)?;
@@ -116,14 +116,14 @@ pub fn begin(h: &Harness, id: &str, tokens: u64, calls: u64) -> Result<Execution
         Ok(execution_id)
     })?;
 
-    let reservation = match h.mutate(|snapshot| {
+    let reservation = match h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         let reservation = budget::reserve(
             goal,
             &session,
             tokens,
             calls,
-            h.config.goals.reservation_ttl_secs,
+            h.config_file.goals.reservation_ttl_secs,
         )?;
         let execution = goal
             .executions
@@ -149,7 +149,7 @@ pub fn begin(h: &Harness, id: &str, tokens: u64, calls: u64) -> Result<Execution
             return Err(error);
         }
     };
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         if let Some(execution) = goal
             .executions
@@ -179,7 +179,7 @@ fn abandon(h: &Harness, id: &str, epoch: u64) {
 }
 
 fn abandon_prepared(h: &Harness, id: &str, execution_id: &str, note: &str) -> Result<()> {
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         let Some(execution) = goal
             .executions
@@ -202,8 +202,8 @@ fn abandon_prepared(h: &Harness, id: &str, execution_id: &str, note: &str) -> Re
 
 pub fn finish(h: &Harness, id: &str, request: FinishRequest) -> Result<FinishReport> {
     let session = h.ensure_session(None)?;
-    let max_entries = h.config.goals.max_usage_entries;
-    let (execution, settled) = h.mutate(|snapshot| {
+    let max_entries = h.config_file.goals.max_usage_entries;
+    let (execution, settled) = h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         let position = goal
             .executions
@@ -269,7 +269,7 @@ pub fn finish(h: &Harness, id: &str, request: FinishRequest) -> Result<FinishRep
             Outcome::Interrupted => {}
         }
     } else if execution.status == ExecutionStatus::Succeeded
-        && h.snapshot()?
+        && h.snapshot_full()?
             .tasks
             .by_id(&execution.task)
             .is_some_and(|task| task.status == TaskStatus::InProgress)
@@ -278,7 +278,7 @@ pub fn finish(h: &Harness, id: &str, request: FinishRequest) -> Result<FinishRep
         // task completion is fenced and refuses a non-IN_PROGRESS task.
         crate::tasks::complete(h, Some(&execution.task))?;
     }
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let task_status = snapshot
         .tasks
         .by_id(&execution.task)

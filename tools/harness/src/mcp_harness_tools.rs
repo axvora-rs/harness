@@ -201,7 +201,7 @@ fn target_goal(h: &Harness, id: Option<&str>) -> Result<Goal> {
 }
 
 fn workspace(h: &Harness, _arguments: &Value) -> Result<Value> {
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let goals = crate::goal::list(h, false)?;
     let identity = h.current_identity()?;
     Ok(json!({
@@ -257,7 +257,7 @@ fn goal_next(h: &Harness, arguments: &Value) -> Result<Value> {
         }));
     }
     let session = h.current_identity()?.map(|(session, _)| session);
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let ready = session
         .as_deref()
         .and_then(|id| crate::goal::ready_task(&snapshot, &goal, id))
@@ -274,19 +274,20 @@ fn goal_next(h: &Harness, arguments: &Value) -> Result<Value> {
 }
 
 fn task_context(h: &Harness, arguments: &Value) -> Result<Value> {
-    let package = crate::context::assemble_task_context(
+    let details = crate::context::assemble_task_context_detailed(
         h,
         optional(arguments, "task"),
         optional(arguments, "profile"),
     )?;
-    if package.mandatory_chars > MAX_TEXT {
+    if details.mandatory_chars > MAX_TEXT {
         return Err(crate::error::HarnessError::Usage(
             "mandatory context exceeds the MCP response limit; use the local context command"
                 .into(),
         ));
     }
+    let package = details.package;
     let content: String = package.content.chars().take(MAX_TEXT).collect();
-    let truncated = package.truncated || content.len() < package.content.len();
+    let truncated = details.truncated || content.len() < package.content.len();
     Ok(json!({
         "task": package.task_id,
         "requirement": package.requirement_id,

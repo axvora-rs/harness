@@ -109,7 +109,7 @@ pub fn extract_deterministic(h: &Harness, experience_id: &str) -> Result<Extract
             });
         }
     }
-    let max = h.config.learning.reflection_max_candidates;
+    let max = h.config_file.learning.reflection_max_candidates;
     candidates.truncate(max);
     if candidates.is_empty() {
         return Err(HarnessError::Usage(format!(

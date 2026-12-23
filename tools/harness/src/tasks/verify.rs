@@ -17,7 +17,7 @@ pub fn complete(h: &Harness, task_id: Option<&str>) -> Result<String> {
 /// Complete only while the supplied lease epoch is current.
 pub fn complete_fenced(h: &Harness, task_id: Option<&str>, epoch: Option<u64>) -> Result<String> {
     let session = h.ensure_session(None)?;
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let id = resolve_active(snapshot, task_id, &session)?;
         let task = snapshot
             .tasks
@@ -71,7 +71,7 @@ fn record_review(
     findings: &[String],
     require_independent: bool,
 ) -> Result<TaskStatus> {
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let id = resolve_active(snapshot, task_id, session)?;
         let task = snapshot
             .tasks
@@ -145,7 +145,7 @@ pub fn verify(
     };
     let requirements = h.requirements()?;
     let gates_file = h.gates()?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let id = resolve_active(&snapshot, task_id, &session)?;
     let task = snapshot
         .tasks
@@ -285,7 +285,7 @@ pub fn verify(
         .as_ref()
         .map(|failure| (format!("{:?}", failure.kind), failure.message.clone()));
     let report = h
-        .mutate(|snapshot| {
+        .mutate_full(|snapshot| {
             let mut clear_session_task = false;
             let task = snapshot
                 .tasks

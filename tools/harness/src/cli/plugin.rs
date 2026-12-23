@@ -6,7 +6,9 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::{HookClientArg, HookEventArg, PluginClientArg, PluginCommand, print_json};
+use super::{
+    AppPluginCommand, HookClientArg, HookEventArg, PluginClientArg, print_json,
+};
 use crate::contracts::{Capability, CapabilityManifest};
 use crate::error::{HarnessError, Result};
 use crate::plugin_hook::{self, Client, Event};
@@ -79,16 +81,16 @@ pub fn hook(root: &Path, client: HookClientArg, event: HookEventArg) -> Result<(
 }
 
 /// Route installation/status/uninstall, which need no open session.
-pub fn package_command(root: &Path, command: PluginCommand, json: bool) -> Result<()> {
+pub fn package_command(root: &Path, command: AppPluginCommand, json: bool) -> Result<()> {
     match command {
-        PluginCommand::Install { client, force } => install(root, client, force, json),
-        PluginCommand::Update { client } => install(root, client, true, json),
-        PluginCommand::Status { client } => status(root, client, json),
-        PluginCommand::Uninstall { client } => uninstall(root, client, json),
-        PluginCommand::Rollback { client } => rollback(root, client, json),
-        PluginCommand::Doctor { client } => doctor(root, client, json),
+        AppPluginCommand::Install { client, force } => install(root, client, force, json),
+        AppPluginCommand::Update { client } => install(root, client, true, json),
+        AppPluginCommand::Status { client } => status(root, client, json),
+        AppPluginCommand::Uninstall { client } => uninstall(root, client, json),
+        AppPluginCommand::Rollback { client } => rollback(root, client, json),
+        AppPluginCommand::Doctor { client } => doctor(root, client, json),
         // Negotiation and hooks are handled before the session is opened.
-        PluginCommand::Negotiate { .. } | PluginCommand::Hook { .. } => Ok(()),
+        AppPluginCommand::Negotiate { .. } | AppPluginCommand::Hook { .. } => Ok(()),
     }
 }
 

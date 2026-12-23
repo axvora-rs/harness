@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::error::Result;
 use crate::model::{
-    BlockersFile, HarnessConfig, LessonsFile, SCHEMA, SkillLock, StateFile, TasksFile,
+    BlockersFile, HarnessConfigFile, LessonsFile, SCHEMA, SkillLock, StateDocument, StateFile, TasksFile,
 };
 
 use super::time::now_rfc3339;
@@ -21,29 +21,31 @@ pub fn init(root: &Path) -> Result<InitReport> {
     fs::create_dir_all(harness_dir.join("learning").join("history"))?;
     fs::create_dir_all(harness_dir.join("learning").join("skill-backups"))?;
 
-    let config = HarnessConfig::default();
+    let config = HarnessConfigFile::default();
     let now = now_rfc3339();
     let tasks = TasksFile {
         schema: SCHEMA,
         revision: 0,
         tasks: Vec::new(),
     };
-    let state = StateFile {
-        schema: SCHEMA,
-        revision: 0,
-        registry_hash: String::new(),
-        registry_ids: Vec::new(),
-        registry_entries: std::collections::BTreeMap::new(),
-        session: None,
-        sessions: std::collections::BTreeMap::new(),
-        active_task: None,
-        active_tasks: std::collections::BTreeMap::new(),
-        tasks_completed_this_session: 0,
-        completed_by_session: std::collections::BTreeMap::new(),
-        last_command: None,
+    let state = StateDocument {
+        core: StateFile {
+            schema: SCHEMA,
+            revision: 0,
+            registry_hash: String::new(),
+            registry_ids: Vec::new(),
+            registry_entries: std::collections::BTreeMap::new(),
+            session: None,
+            sessions: std::collections::BTreeMap::new(),
+            active_task: None,
+            active_tasks: std::collections::BTreeMap::new(),
+            tasks_completed_this_session: 0,
+            completed_by_session: std::collections::BTreeMap::new(),
+            last_command: None,
+            updated_at: now.clone(),
+        },
         collaboration: Default::default(),
         goals: Default::default(),
-        updated_at: now.clone(),
     };
     let blockers = BlockersFile {
         schema: SCHEMA,

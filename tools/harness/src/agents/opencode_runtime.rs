@@ -74,13 +74,13 @@ impl OpenCodeRuntime {
             return Err(RuntimeError::HealthUnavailable(reason));
         }
         let provider = request.model.provider().to_owned();
-        let mut external_provider = None;
-        let policy = if self.local_providers.contains(&provider) {
-            match provider.as_str() {
+        let (policy, external_provider) = if self.local_providers.contains(&provider) {
+            let policy = match provider.as_str() {
                 "ollama" => OpenCodeDataPolicy::LocalOllama,
                 "unsloth" => OpenCodeDataPolicy::LocalUnsloth,
                 _ => return Err(RuntimeError::UnsupportedProvider(provider)),
-            }
+            };
+            (Some(policy), None)
         } else if self.external_providers.contains(&provider) {
             if !request.data_classification.external_eligible() {
                 return Err(RuntimeError::DataClassificationDenied {
@@ -88,8 +88,7 @@ impl OpenCodeRuntime {
                     maximum: DataClassification::Internal,
                 });
             }
-            external_provider = Some(provider.clone());
-            OpenCodeDataPolicy::ExternalAuthorized
+            (None, Some(provider.clone()))
         } else {
             return Err(RuntimeError::UnauthorizedProvider(provider));
         };
@@ -98,17 +97,19 @@ impl OpenCodeRuntime {
             .profile
             .clone()
             .unwrap_or_else(|| request.agent.as_str().to_owned());
-        let config = OpenCodeConfig::default()
+        let mut config = OpenCodeConfig::default()
             .with_binary(&self.binary)
             .with_project_root(&request.project_root)
             .with_model(request.model.as_str())
             .with_endpoint(&self.endpoint)
-            .with_data_policy(policy)
             .with_agent(profile)
             .with_session(map_session(&request.session))
             .with_worktree(request.worktree)
             .with_timeout(request.timeout)
             .with_max_output_bytes(request.max_output_bytes);
+        if let Some(policy) = policy {
+            config = config.with_data_policy(policy);
+        }
         let config = match external_provider {
             Some(provider) => config.with_external_provider(provider),
             None => config,

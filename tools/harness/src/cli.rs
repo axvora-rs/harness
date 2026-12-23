@@ -32,9 +32,10 @@ mod values;
 
 pub use args::*;
 pub use collab::CollabCommand;
-pub use context::ContextAction;
+pub use context::{AppContextAction, ContextAction};
 pub use eco::EcoCommand;
 pub use goal::GoalCommand;
+pub use plugin_args::AppPluginCommand;
 pub use route::RouteCommand;
 pub use values::*;
 
@@ -67,22 +68,22 @@ pub fn run() -> Result<()> {
     };
 
     #[cfg(feature = "mcp")]
-    if agent.is_some() && matches!(command, Command::Mcp { .. }) {
+    if agent.is_some() && matches!(command, AppCommand::Mcp { .. }) {
         return Err(HarnessError::Refused(
             "MCP assigns a private session identity; remove --agent".to_owned(),
         ));
     }
 
     #[cfg(feature = "mcp")]
-    if matches!(command, Command::Mcp { .. }) {
+    if matches!(command, AppCommand::Mcp { .. }) {
         return mcp::serve(&root);
     }
 
     // Plugin negotiation is stateless admission+negotiation; it must not
     // depend on (or mutate) project harness state.
-    if let Command::Plugin {
+    if let AppCommand::Plugin {
         command:
-            PluginCommand::Negotiate {
+            AppPluginCommand::Negotiate {
                 program,
                 args,
                 allow,
@@ -114,14 +115,14 @@ pub fn run() -> Result<()> {
         );
     }
 
-    if let Command::Plugin {
-        command: PluginCommand::Hook { client, event },
+    if let AppCommand::Plugin {
+        command: AppPluginCommand::Hook { client, event },
     } = command
     {
         return plugin::hook(&root, client, event);
     }
 
-    if matches!(command, Command::Init) {
+    if matches!(command, AppCommand::Init) {
         let report = crate::store::init(&root)?;
         if json {
             print_json(&serde_json::json!({

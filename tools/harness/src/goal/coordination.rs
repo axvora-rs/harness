@@ -26,7 +26,7 @@ pub fn block(
             "a goal blocker requires a reason".to_owned(),
         ));
     }
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let stamp = compact_now();
         let blocker_id = snapshot.state.goals.next_tagged_id("GB", &stamp);
         let goal = goal_mut(snapshot, id)?;
@@ -52,7 +52,7 @@ pub fn block(
 /// Clear a blocker by id, requirement, or all. A blocked goal returns to
 /// `Waiting`; resuming is explicit.
 pub fn unblock(h: &Harness, id: &str, target: &str) -> Result<u32> {
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         let now = now_rfc3339();
         let mut cleared = 0u32;
@@ -87,8 +87,8 @@ pub fn unblock(h: &Harness, id: &str, target: &str) -> Result<u32> {
 /// Acquire exclusive continuation authority for this session.
 pub fn acquire_lease(h: &Harness, id: &str) -> Result<GoalLease> {
     let session = h.ensure_session(None)?;
-    let lease_secs = h.config.goals.lease_secs;
-    h.mutate(|snapshot| {
+    let lease_secs = h.config_file.goals.lease_secs;
+    h.mutate_full(|snapshot| {
         let now = now_rfc3339();
         let conflicting = snapshot.state.goals.goals.iter().find(|goal| {
             goal.id != id
@@ -142,8 +142,8 @@ pub fn acquire_lease(h: &Harness, id: &str) -> Result<GoalLease> {
 /// Extend this session's lease without changing its fencing epoch.
 pub fn renew_lease(h: &Harness, id: &str, epoch: u64) -> Result<GoalLease> {
     let session = h.ensure_session(None)?;
-    let lease_secs = h.config.goals.lease_secs;
-    h.mutate(|snapshot| {
+    let lease_secs = h.config_file.goals.lease_secs;
+    h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         check_lease(goal, &session, epoch)?;
         let Some(lease) = &mut goal.lease else {
@@ -164,7 +164,7 @@ pub fn renew_lease(h: &Harness, id: &str, epoch: u64) -> Result<GoalLease> {
 /// Release this session's lease.
 pub fn release_lease(h: &Harness, id: &str, epoch: u64) -> Result<()> {
     let session = h.ensure_session(None)?;
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         check_lease(goal, &session, epoch)?;
         goal.lease = None;
@@ -177,7 +177,7 @@ pub fn release_lease(h: &Harness, id: &str, epoch: u64) -> Result<()> {
 /// goal still active. Call immediately before starting work.
 pub fn authorize_execution(h: &Harness, id: &str, epoch: u64) -> Result<()> {
     let session = h.ensure_session(None)?;
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let goal = goal_ref(snapshot, id)?;
         check_lease(goal, &session, epoch)
     })
@@ -214,7 +214,7 @@ pub fn add_wait(
             "a wait condition requires a target".to_owned(),
         ));
     }
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         if let Some(existing) = goal_ref(snapshot, id)?
             .waits
             .iter()
@@ -246,7 +246,7 @@ pub fn add_wait(
 
 /// Satisfy a wait by id or target. Replaying the same event is a no-op.
 pub fn wake(h: &Harness, id: &str, target: &str, event: &str) -> Result<bool> {
-    h.mutate(|snapshot| {
+    h.mutate_full(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
         let now = now_rfc3339();
         let mut satisfied = false;
@@ -281,8 +281,8 @@ pub fn checkpoint(h: &Harness, id: &str, summary: &str, epoch: u64) -> Result<Go
         HarnessError::Refused("acquire the goal lease before checkpointing".to_owned())
     })?;
     let records = crate::evidence::load_all(h)?;
-    let max = h.config.goals.max_checkpoints;
-    h.mutate(|snapshot| {
+    let max = h.config_file.goals.max_checkpoints;
+    h.mutate_full(|snapshot| {
         let goal = goal_ref(snapshot, id)?;
         check_lease(goal, &session, epoch)?;
         let fingerprint = super::progress::fingerprint(snapshot, goal, &records);

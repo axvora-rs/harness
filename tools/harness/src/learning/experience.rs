@@ -91,11 +91,11 @@ pub fn detect_axvora_version(root: &std::path::Path) -> Result<String> {
 
 /// Build, sanitize, and persist one experience.
 pub fn record(h: &Harness, input: ExperienceInput) -> Result<InsertOutcome> {
-    h.config.learning.validate()?;
+    h.config_file.learning.validate()?;
     let source_task = match input.source_task {
         Some(task) => task,
         None => {
-            let snapshot = h.snapshot()?;
+            let snapshot = h.snapshot_full()?;
             h.current_active_task(&snapshot)
                 .ok_or_else(|| HarnessError::Usage("no active task; pass --task".to_owned()))?
         }
@@ -192,12 +192,12 @@ pub fn observe_verified_task(
     gates: &[GateOutcomeLite],
     prior_failure: Option<(&str, &str)>,
 ) -> Result<Option<String>> {
-    let config = &h.config.learning;
+    let config = &h.config_file.learning;
     if !config.enabled || !config.observe_on_verified_task {
         return Ok(None);
     }
     let requirements = h.requirements()?;
-    let snapshot = h.snapshot()?;
+    let snapshot = h.snapshot_full()?;
     let task = snapshot
         .tasks
         .by_id(task_id)
@@ -258,7 +258,7 @@ pub fn observe_verified_task(
 }
 
 pub(crate) fn maybe_auto_extract(h: &Harness, experience_id: &str) -> Result<()> {
-    if !h.config.learning.auto_extract_candidates {
+    if !h.config_file.learning.auto_extract_candidates {
         return Ok(());
     }
     let metrics = super::metrics::LearningMetrics::load(h)?;
@@ -271,7 +271,7 @@ pub(crate) fn maybe_auto_extract(h: &Harness, experience_id: &str) -> Result<()>
         Err(HarnessError::Usage(_)) => return Ok(()),
         Err(error) => return Err(error),
     };
-    if h.config.learning.auto_validate_candidates {
+    if h.config_file.learning.auto_validate_candidates {
         for id in &report.created {
             let _ = super::recipes::validate(h, id)?;
         }
