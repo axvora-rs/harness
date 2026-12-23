@@ -120,6 +120,13 @@ fn stale_epoch_cannot_renew_or_release_a_reacquired_lease() {
     assert!(current.epoch > old.epoch);
     assert!(goal::renew_lease(&h, &id, old.epoch).is_err());
     assert!(goal::release_lease(&h, &id, old.epoch).is_err());
+    assert!(goal::checkpoint(&h, &id, "stale", old.epoch).is_err());
+    let other = store::Harness::open(h.root()).expect("open");
+    other.set_agent(Some("other"));
+    assert!(goal::checkpoint(&other, &id, "foreign", current.epoch).is_err());
+    let checkpoint = goal::checkpoint(&h, &id, "current", current.epoch).expect("checkpoint");
+    assert_eq!(checkpoint.summary, "current");
+    assert_eq!(goal::show(&h, &id).expect("show").checkpoints.len(), 1);
     goal::authorize_execution(&h, &id, current.epoch).expect("current lease");
     goal::renew_lease(&h, &id, current.epoch).expect("renew");
     goal::release_lease(&h, &id, current.epoch).expect("release");

@@ -87,7 +87,7 @@ explicit grant for that tool. Unknown arguments and invalid types are refused.
 | Tools | Purpose |
 |---|---|
 | workspace, goal_list, goal_next | Discover state and the next bounded action |
-| goal_recover, goal_lease, goal_checkpoint | Recover, acquire and checkpoint goal authority |
+| goal_recover, goal_lease, goal_checkpoint | Recover, acquire and checkpoint goal authority; checkpoint requires the current lease epoch |
 | task_next, task_release, task_show, task_complete, task_review | Task lifecycle; release and complete require the acquired epoch |
 | task_context, learn_recall | Load bounded task context and approved knowledge |
 | collab_status, collab_inbox, handoff | Inspect peers, messages and handoff |

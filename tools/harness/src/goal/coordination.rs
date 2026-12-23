@@ -276,28 +276,30 @@ pub fn wake(h: &Harness, id: &str, target: &str, event: &str) -> Result<bool> {
 }
 
 /// Record a durable checkpoint before handoff or compaction.
-pub fn checkpoint(h: &Harness, id: &str, summary: &str) -> Result<GoalCheckpoint> {
-    let session = h.ensure_session(None)?;
-    let snapshot = h.snapshot()?;
-    let goal = goal_ref(&snapshot, id)?.clone();
+pub fn checkpoint(h: &Harness, id: &str, summary: &str, epoch: u64) -> Result<GoalCheckpoint> {
+    let (session, _) = h.current_identity()?.ok_or_else(|| {
+        HarnessError::Refused("acquire the goal lease before checkpointing".to_owned())
+    })?;
     let records = crate::evidence::load_all(h)?;
-    let fingerprint = super::progress::fingerprint(&snapshot, &goal, &records);
-    let completed_tasks: Vec<String> = snapshot
-        .tasks
-        .tasks
-        .iter()
-        .filter(|task| {
-            goal.requirements.contains(&task.requirement)
-                && task.status == crate::model::TaskStatus::Verified
-        })
-        .map(|task| task.id.clone())
-        .collect();
-    let open_blockers = goal
-        .open_blockers()
-        .map(|blocker| blocker.id.clone())
-        .collect();
     let max = h.config.goals.max_checkpoints;
     h.mutate(|snapshot| {
+        let goal = goal_ref(snapshot, id)?;
+        check_lease(goal, &session, epoch)?;
+        let fingerprint = super::progress::fingerprint(snapshot, goal, &records);
+        let completed_tasks = snapshot
+            .tasks
+            .tasks
+            .iter()
+            .filter(|task| {
+                goal.requirements.contains(&task.requirement)
+                    && task.status == crate::model::TaskStatus::Verified
+            })
+            .map(|task| task.id.clone())
+            .collect();
+        let open_blockers = goal
+            .open_blockers()
+            .map(|blocker| blocker.id.clone())
+            .collect();
         let stamp = compact_now();
         let checkpoint_id = snapshot.state.goals.next_tagged_id("CP", &stamp);
         let goal = goal_mut(snapshot, id)?;
