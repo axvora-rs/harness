@@ -72,6 +72,11 @@ pub fn run() -> Result<()> {
         ));
     }
 
+    #[cfg(feature = "mcp")]
+    if matches!(command, Command::Mcp { .. }) {
+        return mcp::serve(&root);
+    }
+
     // Plugin negotiation is stateless admission+negotiation; it must not
     // depend on (or mutate) project harness state.
     if let Command::Plugin {

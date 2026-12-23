@@ -18,7 +18,7 @@ pub(super) fn dispatch(h: &Harness, command: Command, json: bool) -> Result<()> 
         #[cfg(feature = "mcp")]
         Command::Mcp {
             command: super::McpCommand::Serve,
-        } => super::mcp::serve(h),
+        } => super::mcp::serve(h.root()),
         Command::Status => lifecycle::status(h, json),
         Command::Sync => lifecycle::sync(h),
         Command::Next { task } => lifecycle::next(h, task),
