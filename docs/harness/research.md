@@ -1,7 +1,7 @@
 # Runtime architecture research
 
 Research snapshot: 2026-12-15. Repositories listed below were shallow-cloned
-outside the product checkout at `/Users/snow/.codex/research/axvora-harness`;
+outside the product checkout at `~/.codex/research/axvora-harness`;
 the recorded SHA is the inspected HEAD. Evidence refers to implementation
 source, not README-only claims. Upstream code is analyzed for architecture and
 has not been copied into AXVORA.
