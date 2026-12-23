@@ -1,10 +1,9 @@
 //! Configuration materialization for the agent plugin.
 //!
-//! JSON documents are merged and rewritten with a `.bak` copy; TOML is edited
-//! only inside a marked block so user comments and formatting survive.
+//! JSON is merged and TOML edited inside a marked block; the transaction
+//! journals the original bytes before either is written.
 
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
@@ -12,7 +11,7 @@ use toml_edit::{Array, DocumentMut, Item, Table, value};
 
 use crate::error::{HarnessError, Result};
 
-use super::{assets::CODEX_HOOKS, paths::ensure_no_symlink};
+use super::assets::CODEX_HOOKS;
 
 const MCP_SERVER: &str = "axvora";
 
@@ -57,34 +56,10 @@ pub fn backup_path(path: &Path) -> PathBuf {
     ))
 }
 
-/// Write a JSON document with a backup of the previous contents.
-pub fn write_json(root: &Path, path: &Path, document: &Value) -> Result<()> {
-    ensure_no_symlink(root, path)?;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let previous = match fs::read_to_string(path) {
-        Ok(previous) => previous,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(error.into()),
-    };
-    if !previous.trim().is_empty() {
-        let backup = backup_path(path);
-        ensure_no_symlink(root, &backup)?;
-        match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(backup)
-        {
-            Ok(mut file) => file.write_all(previous.as_bytes())?,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error.into()),
-        }
-    }
+pub fn json_bytes(document: &Value) -> Result<Vec<u8>> {
     let mut text = serde_json::to_string_pretty(document)?;
     text.push('\n');
-    fs::write(path, text)?;
-    Ok(())
+    Ok(text.into_bytes())
 }
 
 fn object<'a>(document: &'a mut Value, what: &str) -> Result<&'a mut Map<String, Value>> {

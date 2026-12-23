@@ -18,6 +18,24 @@ use axvora_harness::tasks;
 fn project() -> (tempfile::TempDir, Harness, String) {
     let directory = tempfile::tempdir().expect("tempdir");
     store::init(directory.path()).expect("init");
+    let mut config = Harness::open(directory.path()).expect("config").config;
+    config.mcp_tools.allow = [
+        "axvora_goal_lease",
+        "axvora_goal_checkpoint",
+        "axvora_goal_recover",
+        "axvora_task_next",
+        "axvora_task_complete",
+        "axvora_task_release",
+        "axvora_task_review",
+        "axvora_verify",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    std::fs::write(
+        directory.path().join(".harness/config.toml"),
+        toml::to_string_pretty(&config).expect("serialize config"),
+    )
+    .expect("grant test tools");
     std::fs::create_dir_all(directory.path().join("src")).expect("src");
     std::fs::write(
         directory.path().join("src/lib.rs"),

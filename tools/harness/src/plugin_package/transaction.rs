@@ -68,6 +68,8 @@ struct FileEntry {
     path: PathBuf,
     before: Option<String>,
     before_sha: Option<String>,
+    #[serde(default)]
+    planned_sha: Option<String>,
     after_sha: Option<String>,
 }
 
@@ -78,6 +80,12 @@ struct Meta {
     config_path: PathBuf,
     before_config: Option<String>,
     before_config_sha: Option<String>,
+    #[serde(default)]
+    planned_config_sha: Option<String>,
+    #[serde(default)]
+    prepared: bool,
+    #[serde(default)]
+    committed: bool,
     after_config_sha: Option<String>,
     files: Vec<FileEntry>,
 }
@@ -97,6 +105,13 @@ pub struct RollbackReport {
     pub removed_files: Vec<PathBuf>,
 }
 
+mod apply;
+mod restore;
+use apply::{apply_file, sync_parent};
+#[cfg(test)]
+mod tests;
+pub use restore::rollback;
+
 fn read_meta(dir: &Path) -> Result<Option<Meta>> {
     let path = dir.join("meta.json");
     match fs::read_to_string(&path) {
@@ -109,17 +124,14 @@ fn read_meta(dir: &Path) -> Result<Option<Meta>> {
 }
 
 fn write_meta(dir: &Path, meta: &Meta) -> Result<()> {
-    fs::create_dir_all(dir)?;
-    fs::write(dir.join("meta.json"), serde_json::to_string_pretty(meta)?)?;
-    Ok(())
+    crate::store::write_replace(
+        &dir.join("meta.json"),
+        serde_json::to_string_pretty(meta)?.as_bytes(),
+    )
 }
 
 fn file_sha(path: &Path) -> Result<Option<String>> {
-    match fs::read(path) {
-        Ok(bytes) => Ok(Some(sha256_hex(&bytes))),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error.into()),
-    }
+    Ok(read_optional(path)?.as_deref().map(sha256_hex))
 }
 
 fn read_optional(path: &Path) -> Result<Option<Vec<u8>>> {
@@ -128,6 +140,60 @@ fn read_optional(path: &Path) -> Result<Option<Vec<u8>>> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error.into()),
     }
+}
+
+pub(super) type Originals = (Option<String>, Vec<Option<String>>);
+
+pub(super) fn originals(config: &Path, files: &[PathBuf]) -> Result<Originals> {
+    Ok((
+        file_sha(config)?,
+        files
+            .iter()
+            .map(|path| file_sha(path))
+            .collect::<Result<_>>()?,
+    ))
+}
+
+fn remove_dir(path: &Path) -> Result<()> {
+    match fs::remove_dir_all(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn recover_dirs(root: &Path, dir: &Path) -> Result<()> {
+    let previous = dir.with_extension("previous");
+    let staging = dir.with_extension("staging");
+    for path in [dir, &previous, &staging] {
+        paths::ensure_no_symlink(root, path)?;
+    }
+    if !dir.try_exists()? && previous.try_exists()? {
+        fs::rename(&previous, dir)?;
+    }
+    if read_meta(dir)?.is_some_and(|meta| meta.committed || meta.after_config_sha.is_some()) {
+        remove_dir(&previous)?;
+    }
+    remove_dir(&staging)
+}
+
+pub(super) fn ensure_ready(root: &Path, client: Client) -> Result<()> {
+    let dir = paths::rollback_dir(root, &client.to_string());
+    recover_dirs(root, &dir)?;
+    if dir.try_exists()? {
+        let meta = read_meta(&dir)?.ok_or_else(|| {
+            HarnessError::Config(
+                "missing plugin journal; inspect the rollback directory".to_owned(),
+            )
+        })?;
+        validation::validate(root, client, &dir, &meta)?;
+        if !meta.committed && meta.after_config_sha.is_none() {
+            return Err(HarnessError::Config(
+                "incomplete plugin install; run plugin rollback first".to_owned(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 impl Snapshot {
@@ -139,52 +205,43 @@ impl Snapshot {
         managed: &[PathBuf],
     ) -> Result<Self> {
         let dir = paths::rollback_dir(root, &client.to_string());
-        for path in [dir.as_path(), dir.join("meta.json").as_path(), config_path]
+        recover_dirs(root, &dir)?;
+        for path in [config_path]
             .into_iter()
             .chain(managed.iter().map(PathBuf::as_path))
         {
             paths::ensure_no_symlink(root, path)?;
         }
-        if let Some(meta) = read_meta(&dir)?
-            && meta.after_config_sha.is_none()
-        {
+        if let Some(meta) = read_meta(&dir)? {
             validation::validate(root, client, &dir, &meta)?;
-            if meta.config_path != config_path {
+            if !meta.committed && meta.after_config_sha.is_none() {
                 return Err(HarnessError::Config(
-                    "rollback configuration changed; inspect the snapshot".to_owned(),
+                    "incomplete plugin install; run plugin rollback first".to_owned(),
                 ));
             }
-            // A previous install crashed mid-transaction: keep its original
-            // rollback point instead of snapshotting the partial state.
-            return Ok(Self { dir, meta });
         }
         let config_bytes = read_optional(config_path)?;
         let managed_bytes = managed
             .iter()
             .map(|path| read_optional(path))
             .collect::<Result<Vec<_>>>()?;
-        match fs::remove_dir_all(&dir) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
-        }
-        let before = dir.join("before");
+        let staging = dir.with_extension("staging");
+        let before = staging.join("before");
         fs::create_dir_all(&before)?;
-
-        let before_config_sha = config_bytes.as_deref().map(sha256_hex);
         if let Some(bytes) = &config_bytes {
-            fs::write(before.join("config"), bytes)?;
+            crate::store::write_replace(&before.join("config"), bytes)?;
         }
         let mut files = Vec::new();
         for (index, (path, bytes)) in managed.iter().zip(managed_bytes).enumerate() {
             let name = format!("file-{index}");
             if let Some(bytes) = &bytes {
-                fs::write(before.join(&name), bytes)?;
+                crate::store::write_replace(&before.join(&name), bytes)?;
             }
             files.push(FileEntry {
                 path: path.clone(),
                 before: bytes.as_ref().map(|_| name),
                 before_sha: bytes.as_deref().map(sha256_hex),
+                planned_sha: None,
                 after_sha: None,
             });
         }
@@ -193,163 +250,122 @@ impl Snapshot {
             version: super::PLUGIN_VERSION.to_owned(),
             config_path: config_path.to_path_buf(),
             before_config: config_bytes.as_ref().map(|_| "config".to_owned()),
-            before_config_sha,
+            before_config_sha: config_bytes.as_deref().map(sha256_hex),
+            planned_config_sha: None,
+            prepared: false,
+            committed: false,
             after_config_sha: None,
             files,
         };
-        write_meta(&dir, &meta)?;
+        write_meta(&staging, &meta)?;
+        let previous = dir.with_extension("previous");
+        let had_previous = dir.try_exists()?;
+        if had_previous {
+            fs::rename(&dir, &previous)?;
+        }
+        if let Err(error) = fs::rename(&staging, &dir) {
+            if had_previous {
+                fs::rename(&previous, &dir)?;
+            }
+            return Err(error.into());
+        }
         Ok(Self { dir, meta })
     }
 
-    /// Record the post-install hashes that rollback will verify.
-    pub fn commit(&mut self) -> Result<()> {
-        self.meta.after_config_sha = file_sha(&self.meta.config_path)?;
-        for entry in &mut self.meta.files {
-            entry.after_sha = file_sha(&entry.path)?;
+    pub(super) fn originals(&self) -> Originals {
+        (
+            self.meta.before_config_sha.clone(),
+            self.meta
+                .files
+                .iter()
+                .map(|file| file.before_sha.clone())
+                .collect(),
+        )
+    }
+
+    /// Persist the intended bytes before changing any project file.
+    pub fn prepare(
+        &mut self,
+        config: Option<&[u8]>,
+        files: &[(PathBuf, Option<Vec<u8>>)],
+        expected: &Originals,
+    ) -> Result<()> {
+        if &self.originals() != expected
+            || files.len() != self.meta.files.len()
+            || !files
+                .iter()
+                .zip(&self.meta.files)
+                .all(|((path, _), entry)| *path == entry.path)
+        {
+            return Err(HarnessError::Config(
+                "project changed while preparing install; retry after reviewing edits".to_owned(),
+            ));
         }
+        self.meta.planned_config_sha = config.map(sha256_hex);
+        for ((_, bytes), entry) in files.iter().zip(&mut self.meta.files) {
+            entry.planned_sha = bytes.as_deref().map(sha256_hex);
+        }
+        self.meta.prepared = true;
         write_meta(&self.dir, &self.meta)
     }
-}
 
-/// Restore the last committed snapshot if nothing changed since install.
-pub fn rollback(root: &Path, client: Client) -> Result<RollbackReport> {
-    let dir = paths::rollback_dir(root, &client.to_string());
-    paths::ensure_no_symlink(root, &dir.join("meta.json"))?;
-    let meta = read_meta(&dir)?.ok_or_else(|| {
-        HarnessError::Config(format!("no rollback snapshot for {client}; install first"))
-    })?;
-    validation::validate(root, client, &dir, &meta)?;
-    let Some(expected_config) = &meta.after_config_sha else {
-        return Err(HarnessError::Config(
-            "rollback snapshot is incomplete (install may have crashed); rerun install first"
-                .to_owned(),
-        ));
-    };
-    let config_now = file_sha(&meta.config_path)?;
-    if config_now.as_deref() != Some(expected_config.as_str()) {
-        return Err(HarnessError::Config(format!(
-            "{} changed since install; refusing to overwrite concurrent edits",
-            meta.config_path.display()
-        )));
-    }
-    for entry in &meta.files {
-        if file_sha(&entry.path)?.as_deref() != entry.after_sha.as_deref() {
-            return Err(HarnessError::Config(format!(
-                "{} changed since install; refusing to overwrite concurrent edits",
-                entry.path.display()
-            )));
+    pub fn apply(
+        &self,
+        root: &Path,
+        config: Option<&[u8]>,
+        files: &[(PathBuf, Option<Vec<u8>>)],
+    ) -> Result<()> {
+        if !self.meta.prepared || files.len() != self.meta.files.len() {
+            return Err(HarnessError::Config(
+                "installation journal is not prepared".to_owned(),
+            ));
         }
-    }
-
-    let before = dir.join("before");
-    restore(
-        &meta.config_path,
-        meta.before_config.as_deref().map(|name| before.join(name)),
-    )?;
-    let mut restored_files = Vec::new();
-    let mut removed_files = Vec::new();
-    for entry in &meta.files {
-        match entry.before.as_deref() {
-            Some(name) => {
-                restore(&entry.path, Some(before.join(name)))?;
-                restored_files.push(entry.path.clone());
+        for ((path, bytes), entry) in files.iter().zip(&self.meta.files) {
+            if *path != entry.path {
+                return Err(HarnessError::Config(
+                    "installation journal path mismatch".to_owned(),
+                ));
             }
-            None => {
-                if entry.path.exists() {
-                    fs::remove_file(&entry.path)?;
-                }
-                removed_files.push(entry.path.clone());
-            }
+            apply_file(
+                root,
+                path,
+                entry.before_sha.as_ref(),
+                entry.planned_sha.as_ref(),
+                bytes.as_deref(),
+            )?;
         }
-    }
-    let _ = fs::remove_dir_all(&dir);
-    let _ = fs::remove_dir(paths::rollback_dir(root, ""));
-    Ok(RollbackReport {
-        client,
-        config: meta.config_path,
-        restored_files,
-        removed_files,
-    })
-}
-
-fn restore(target: &Path, backup: Option<PathBuf>) -> Result<()> {
-    match backup {
-        Some(backup) => {
-            if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            fs::copy(backup, target)?;
-        }
-        None => {
-            if target.exists() {
-                fs::remove_file(target)?;
-            }
-        }
-    }
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::expect_used)]
-
-    use super::*;
-
-    #[test]
-    fn lock_is_exclusive_and_reusable_after_release() {
-        let directory = tempfile::tempdir().expect("tempdir");
-        let first = InstallLock::acquire_for(directory.path(), Duration::from_millis(50))
-            .expect("first lock");
-        assert!(InstallLock::acquire_for(directory.path(), Duration::from_millis(50)).is_err());
-        drop(first);
-
-        let _reacquired = InstallLock::acquire_for(directory.path(), Duration::from_millis(50))
-            .expect("lock released");
-    }
-
-    #[test]
-    fn snapshot_restores_owned_files_and_configuration() {
-        let directory = tempfile::tempdir().expect("tempdir");
-        let config = paths::codex_config(directory.path());
-        let managed = paths::codex_hooks(directory.path());
-        fs::create_dir_all(config.parent().expect("parent")).expect("directory");
-        fs::write(&config, "before").expect("config");
-        fs::write(&managed, "before").expect("managed");
-        let mut snapshot = Snapshot::capture(
-            directory.path(),
-            Client::Codex,
-            &config,
-            std::slice::from_ref(&managed),
+        apply_file(
+            root,
+            &self.meta.config_path,
+            self.meta.before_config_sha.as_ref(),
+            self.meta.planned_config_sha.as_ref(),
+            config,
         )
-        .expect("capture");
-        fs::write(&config, "after").expect("config");
-        fs::write(&managed, "after").expect("managed");
-        snapshot.commit().expect("commit");
-
-        let report = rollback(directory.path(), Client::Codex).expect("rollback");
-        assert_eq!(fs::read_to_string(&config).expect("config"), "before");
-        assert_eq!(fs::read_to_string(&managed).expect("managed"), "before");
-        assert_eq!(report.restored_files, vec![managed]);
     }
 
-    #[test]
-    fn rollback_refuses_concurrent_edits() {
-        let directory = tempfile::tempdir().expect("tempdir");
-        let config = paths::codex_config(directory.path());
-        fs::create_dir_all(config.parent().expect("parent")).expect("directory");
-        fs::write(&config, "before").expect("config");
-        let mut snapshot = Snapshot::capture(
-            directory.path(),
-            Client::Codex,
-            &config,
-            &[paths::codex_hooks(directory.path())],
-        )
-        .expect("capture");
-        fs::write(&config, "after").expect("config");
-        snapshot.commit().expect("commit");
-        fs::write(&config, "user edit").expect("user edit");
-        let error = rollback(directory.path(), Client::Codex).expect_err("must refuse");
-        assert!(error.to_string().contains("concurrent edits"), "{error}");
-        assert_eq!(fs::read_to_string(&config).expect("config"), "user edit");
+    /// Record the verified post-install hashes.
+    pub fn commit(&mut self) -> Result<()> {
+        if !self.meta.prepared || file_sha(&self.meta.config_path)? != self.meta.planned_config_sha
+        {
+            return Err(HarnessError::Config(
+                "configuration changed before commit; run plugin rollback".to_owned(),
+            ));
+        }
+        for entry in &self.meta.files {
+            if file_sha(&entry.path)? != entry.planned_sha {
+                return Err(HarnessError::Config(
+                    "managed file changed before commit; run plugin rollback".to_owned(),
+                ));
+            }
+        }
+        self.meta
+            .after_config_sha
+            .clone_from(&self.meta.planned_config_sha);
+        for entry in &mut self.meta.files {
+            entry.after_sha.clone_from(&entry.planned_sha);
+        }
+        self.meta.committed = true;
+        write_meta(&self.dir, &self.meta)?;
+        remove_dir(&self.dir.with_extension("previous"))
     }
 }

@@ -297,6 +297,9 @@ pub struct HarnessConfig {
     pub collaboration: CollaborationConfig,
     #[serde(default)]
     pub goals: GoalConfig,
+    /// Permissions for tools exposed by the local MCP server.
+    #[serde(default)]
+    pub mcp_tools: McpToolPolicy,
     #[serde(default)]
     pub agents: BTreeMap<String, AgentAdapter>,
     /// Agent runtime adapters keyed by runtime id.
@@ -326,6 +329,7 @@ impl Default for HarnessConfig {
             learning: LearningConfig::default(),
             collaboration: CollaborationConfig::default(),
             goals: GoalConfig::default(),
+            mcp_tools: McpToolPolicy::default(),
             agents: BTreeMap::new(),
             runtimes: BTreeMap::new(),
             models: BTreeMap::new(),
@@ -333,4 +337,14 @@ impl Default for HarnessConfig {
             workflows: BTreeMap::new(),
         }
     }
+}
+
+/// Exact tool names; denials take precedence over explicit and default grants.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct McpToolPolicy {
+    #[serde(default)]
+    pub allow: Vec<String>,
+    #[serde(default)]
+    pub deny: Vec<String>,
 }

@@ -128,7 +128,7 @@ pub fn handle_mcp_initialize(line: &str, manifest: &CapabilityManifest) -> Strin
 
 /// Tools advertised by this adapter (advertised in `tools/list`).
 pub fn advertised_tools() -> Vec<Value> {
-    let mut tools = vec![
+    vec![
         json!({
             "name": "axvora_echo",
             "description": "Echoes the provided message back (side-effect free).",
@@ -143,9 +143,7 @@ pub fn advertised_tools() -> Vec<Value> {
             "description": "Reports the negotiated AXVORA capability manifest (side-effect free).",
             "inputSchema": { "type": "object", "properties": {} }
         }),
-    ];
-    tools.extend(crate::ecosystem::mcp_tools());
-    tools
+    ]
 }
 
 fn tool_result(id: &Value, text: String, structured: Value, is_error: bool) -> String {
@@ -199,14 +197,7 @@ fn call_tool(id: &Value, params: &Value, manifest: &CapabilityManifest) -> Strin
                 false,
             )
         }
-        _ => match crate::ecosystem::mcp_call(name, &arguments) {
-            Some(Ok(value)) => {
-                let text = value.to_string();
-                tool_result(id, text, value, false)
-            }
-            Some(Err(error)) => tool_result(id, error.to_string(), json!({}), true),
-            None => error_response(id.clone(), INVALID_PARAMS, "unknown tool"),
-        },
+        _ => error_response(id.clone(), INVALID_PARAMS, "unknown tool"),
     }
 }
 

@@ -34,7 +34,7 @@ pub fn tools() -> Vec<Value> {
                 "repo": {"type": "string"},
                 "ecosystem_scope": {"type": "boolean"}
             }),
-            &["project_root", "session", "agent", "repo"],
+            &["project_root", "repo"],
         ),
         tool(
             "axvora_eco_send",

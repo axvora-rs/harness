@@ -151,3 +151,33 @@ pub(super) fn run(
     );
     Ok(())
 }
+
+pub(super) fn acceptance(
+    statements: Vec<String>,
+    requirements: Vec<String>,
+    gates: Vec<String>,
+) -> Vec<goal::AcceptanceSpec> {
+    let mut specs: Vec<goal::AcceptanceSpec> = statements
+        .into_iter()
+        .map(|statement| goal::AcceptanceSpec {
+            statement,
+            requirement: None,
+            gate: None,
+        })
+        .collect();
+    specs.extend(
+        requirements
+            .into_iter()
+            .map(|requirement| goal::AcceptanceSpec {
+                statement: format!("{requirement} is verified with fresh evidence"),
+                requirement: Some(requirement),
+                gate: None,
+            }),
+    );
+    specs.extend(gates.into_iter().map(|gate| goal::AcceptanceSpec {
+        statement: format!("gate {gate} passes with fresh evidence"),
+        gate: Some(gate),
+        requirement: None,
+    }));
+    specs
+}

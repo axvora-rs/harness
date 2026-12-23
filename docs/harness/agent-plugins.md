@@ -43,6 +43,20 @@ adapter (`src/mcp.rs`) and adds harness tools. The project must be initialized
 (`axvora-harness init`) before the server starts, so tool calls resolve real
 harness state.
 
+Read-only tools are available by default. Mutating tools and write variants
+require exact names in `[mcp_tools].allow` in `.harness/config.toml`:
+
+```toml
+[mcp_tools]
+allow = ["axvora_task_next", "axvora_task_complete"]
+deny = []
+```
+
+Denials take precedence. An administrator may restrict these grants with
+`[mcp_tools]` in `/Library/Application Support/AXVORA/harness.toml` on macOS
+or `/etc/axvora/harness.toml` on other Unix systems. The managed file and its
+ancestors must be owned by root and not writable by other users.
+
 Harness tools:
 
 | Tool | Purpose |
