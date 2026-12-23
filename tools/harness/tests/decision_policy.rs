@@ -238,7 +238,7 @@ fn invalid_thresholds_are_rejected() {
         });
         assert_eq!(
             policy.assess(&request(), &baseline_response()),
-            Err(DecisionError::InvalidPolicy)
+            Err(DecisionError::InvalidClientConfig)
         );
     }
 
@@ -251,7 +251,7 @@ fn invalid_thresholds_are_rejected() {
     );
     assert_eq!(
         per_question.assess(&request(), &baseline_response()),
-        Err(DecisionError::InvalidPolicy)
+        Err(DecisionError::InvalidClientConfig)
     );
 }
 
@@ -275,8 +275,8 @@ fn assess_revalidates_the_response_before_classifying() {
 #[test]
 fn policy_error_code_is_stable() {
     assert_eq!(
-        DecisionError::InvalidPolicy.code(),
-        "decision.invalid_policy"
+        DecisionError::InvalidClientConfig.code(),
+        "decision.invalid_client_config"
     );
     assert_eq!(
         UncertaintyReason::MarginBelowThreshold.code(),

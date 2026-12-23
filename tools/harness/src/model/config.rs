@@ -242,7 +242,7 @@ impl Default for EvidenceConfig {
 /// The first three fields are the original descriptive adapter. The remaining
 /// fields opt the agent into runtime routing; an agent without `runtime` and
 /// `model` is descriptive only and is never selected for execution.
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct AgentAdapter {
     #[serde(default)]
     pub entrypoint: String,
@@ -252,17 +252,6 @@ pub struct AgentAdapter {
     pub delegation: String,
     #[serde(default)]
     pub notes: Vec<String>,
-}
-
-impl Default for AgentAdapter {
-    fn default() -> Self {
-        Self {
-            entrypoint: String::new(),
-            resume: String::new(),
-            delegation: String::new(),
-            notes: Vec::new(),
-        }
-    }
 }
 
 /// Agent adapter with additive routing fields (0.2.1+).

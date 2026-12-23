@@ -43,22 +43,13 @@ pub struct ContextConfig {
 }
 
 /// Engine settings including additive version routing (0.2.1+).
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct EngineConfigFile {
     #[serde(flatten)]
     pub core: EngineConfig,
     /// Target AXVORA application version for version-aware routing.
     #[serde(default)]
     pub axvora_version: Option<String>,
-}
-
-impl Default for EngineConfigFile {
-    fn default() -> Self {
-        Self {
-            core: EngineConfig::default(),
-            axvora_version: None,
-        }
-    }
 }
 
 /// Full on-disk context config including additive 0.2.1 sections.

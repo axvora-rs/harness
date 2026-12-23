@@ -40,6 +40,7 @@ pub struct TaskContextPackage {
 pub struct TaskContextDetails {
     pub package: TaskContextPackage,
     pub truncated: bool,
+    #[allow(dead_code)]
     pub(crate) mandatory_chars: usize,
 }
 

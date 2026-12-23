@@ -69,7 +69,7 @@ pub fn scope_from_route(
             .skills
             .iter()
             .find(|record| record.descriptor.id == *id)
-            .ok_or_else(|| OpenCodeError::InvalidConfig)?;
+            .ok_or(OpenCodeError::InvalidConfig)?;
         scope = scope.with_skill(id.name(), skill_root(&record.path, &sources.project_root));
     }
 
@@ -78,7 +78,7 @@ pub fn scope_from_route(
             .mcp_servers
             .get(server.name())
             .cloned()
-            .ok_or_else(|| OpenCodeError::InvalidConfig)?;
+            .ok_or(OpenCodeError::InvalidConfig)?;
         scope = scope.with_mcp_server(server.name(), entry);
     }
 
@@ -86,7 +86,7 @@ pub fn scope_from_route(
         let (server, name) = tool
             .name()
             .split_once('/')
-            .ok_or_else(|| OpenCodeError::InvalidConfig)?;
+            .ok_or(OpenCodeError::InvalidConfig)?;
         scope = scope.with_mcp_tool(server, name);
     }
 
