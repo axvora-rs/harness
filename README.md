@@ -16,7 +16,9 @@ See [Local provider support](docs/harness/local-ollama.md) for APIs, limits,
 usage, and the current runtime validation status. Provider-neutral agent
 runtime discovery, capability-based routing, and recorded execution are
 documented in [agent runtimes](docs/harness/agent-runtime.md); OpenCode is one
-adapter, and inference providers are not agent runtimes.
+adapter, and inference providers are not agent runtimes. Portable OpenCode and
+Codex packaging, the harness MCP server, and lifecycle hooks are documented in
+[agent plugins](docs/harness/agent-plugins.md).
 
 ## Build and install locally
 

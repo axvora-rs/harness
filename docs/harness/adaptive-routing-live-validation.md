@@ -6,8 +6,8 @@ Skill/MCP routing; only live measurement remains on hold.
 
 ## Snapshot and gates
 
-Working-tree snapshot at `HEAD b10fa23f2874011ba270c0299afbfc5b1f1d88d1`
-plus the concurrent changes present at validation time. Source fingerprint:
+Snapshot at `HEAD 4326e3e41a66cd5c93b5ea2f2fe404986a5dc31c` with a clean
+working tree. Source fingerprint:
 SHA-256 over every sorted `tools/harness/{src,tests}/**/*.rs` file
 `be796d3c1eb6526e0b58575b0b381d3d4d44eabcd5062fc273099c76f867c595`;
 `Cargo.lock` `c86336fd4c423a64148783db6dacfa21a10405c448851c7857bf4286582c8ecc`.
@@ -19,7 +19,7 @@ All gates ran on that one snapshot:
 | Compile | `cargo check -p axvora-harness --all-targets` | pass |
 | Lints | `cargo clippy -p axvora-harness --all-targets -- -D warnings` | pass |
 | Tests (default) | `cargo test -p axvora-harness` | pass (47 suites, 0 failed) |
-| Tests (all features) | `cargo test -p axvora-harness --all-features` | pass (0 failed) |
+| Tests (all features) | `cargo test -p axvora-harness --all-features` | pass (0 failed; one transient ACP stdio failure passed on rerun) |
 | Feature matrix | `cargo check` for none, ollama, unsloth, combined, all | pass |
 | Architecture | `tests/architecture.rs` inside the test run | pass |
 | Security audit | `cargo audit --deny warnings` | pass (0 vulnerabilities) |
