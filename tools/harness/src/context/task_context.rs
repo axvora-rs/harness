@@ -34,6 +34,7 @@ pub struct TaskContextPackage {
     pub max_budget: usize,
     #[serde(default)]
     pub truncated: bool,
+    #[cfg(feature = "mcp")]
     #[serde(skip)]
     pub(crate) mandatory_chars: usize,
     pub content: String,
@@ -86,6 +87,7 @@ pub fn assemble_task_context(
             "mandatory task context exceeds the selected budget; select a larger profile".into(),
         ));
     }
+    #[cfg(feature = "mcp")]
     let mandatory_chars = out.chars().count();
     let mut truncated = false;
     tracker.record(BudgetCategory::TaskRequirements, estimate_tokens(&out));
@@ -349,6 +351,7 @@ pub fn assemble_task_context(
         estimated_tokens: total_est,
         max_budget: profile.retrieval_tokens,
         truncated: truncated || budget_truncated,
+        #[cfg(feature = "mcp")]
         mandatory_chars,
         content: out,
     })
