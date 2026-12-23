@@ -70,7 +70,7 @@ pub struct SessionReview {
 
 /// Build the review for `id` in the current session.
 pub fn review(h: &Harness, id: &str) -> Result<SessionReview> {
-    let session = h.ensure_session(None)?;
+    let session = h.current_identity()?.map(|(id, _)| id).unwrap_or_default();
     let snapshot = h.snapshot()?;
     let goal = snapshot
         .state

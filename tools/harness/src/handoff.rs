@@ -17,7 +17,13 @@ pub fn render(h: &Harness, notes: &[String]) -> Result<String> {
 
     out.push_str("# Session handoff\n\n");
     out.push_str(&format!("Generated: {}\n\n", now_rfc3339()));
-    if let Some(session) = &snapshot.state.session {
+    let identity = h.current_identity()?.map(|(id, _)| id);
+    if let Some(session) = snapshot
+        .state
+        .sessions
+        .values()
+        .find(|session| identity.as_deref() == Some(session.id.as_str()))
+    {
         out.push_str(&format!(
             "Session: `{}`{} (started {})\n\n",
             session.id,
@@ -33,7 +39,11 @@ pub fn render(h: &Harness, notes: &[String]) -> Result<String> {
     out.push_str("## Current state\n\n");
     out.push_str(&format!(
         "- Tasks completed this session: {}\n",
-        snapshot.state.tasks_completed_this_session
+        identity
+            .as_ref()
+            .and_then(|id| snapshot.state.completed_by_session.get(id))
+            .copied()
+            .unwrap_or_default()
     ));
     out.push_str(&format!(
         "- Open blockers: {}\n",

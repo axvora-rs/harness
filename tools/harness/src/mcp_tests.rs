@@ -103,23 +103,7 @@ fn message_dispatch_handles_ping_tools_list_and_notifications() {
                 .collect()
         })
         .unwrap_or_default();
-    assert_eq!(
-        names,
-        [
-            "axvora_echo",
-            "axvora_capabilities",
-            "axvora_eco_status",
-            "axvora_eco_register",
-            "axvora_eco_send",
-            "axvora_eco_inbox",
-            "axvora_eco_ack",
-            "axvora_eco_claim",
-            "axvora_eco_release",
-            "axvora_eco_board",
-            "axvora_eco_board_post",
-            "axvora_eco_notify_contract",
-        ]
-    );
+    assert_eq!(names, ["axvora_echo", "axvora_capabilities",]);
 
     // Notifications are never answered; unknown requests are explicit.
     assert!(

@@ -309,14 +309,25 @@ fn learn_recall(h: &Harness, arguments: &Value) -> Result<Value> {
 
 fn collab_status(h: &Harness, _arguments: &Value) -> Result<Value> {
     crate::collaboration::require_enabled(h)?;
+    require_existing_session(h)?;
     let status = crate::collaboration::coordination::status(h)?;
     Ok(serde_json::to_value(status)?)
 }
 
 fn collab_inbox(h: &Harness, arguments: &Value) -> Result<Value> {
+    require_existing_session(h)?;
     let pending =
         crate::collaboration::messaging::inbox(h, flag(arguments, "all"), flag(arguments, "ack"))?;
     Ok(serde_json::to_value(pending)?)
+}
+
+fn require_existing_session(h: &Harness) -> Result<()> {
+    if h.current_identity()?.is_none() {
+        return Err(crate::error::HarnessError::Refused(
+            "no session exists; use an authorized task operation first".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 fn handoff(h: &Harness, _arguments: &Value) -> Result<Value> {
