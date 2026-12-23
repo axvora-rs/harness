@@ -98,3 +98,57 @@ context-doctor-json:
     axvora-harness --json context doctor
 context-evaluate:
     axvora-harness context evaluate
+
+capability-list:
+    axvora-harness capability list
+
+capability-show id:
+    axvora-harness capability show {{id}}
+
+capability-resolve version *tags:
+    axvora-harness capability resolve --version {{version}} {{tags}}
+
+capability-verify:
+    axvora-harness capability verify
+
+topology-show:
+    axvora-harness topology show
+
+topology-check:
+    axvora-harness topology check
+
+recipe-list:
+    axvora-harness recipe list
+
+recipe-check:
+    axvora-harness recipe check
+
+spec-check path:
+    axvora-harness spec check {{path}}
+
+spec-plan path:
+    axvora-harness spec plan {{path}}
+
+spec-tasks path:
+    axvora-harness spec tasks {{path}}
+
+spec-apply path:
+    axvora-harness spec apply {{path}}
+
+learn *args:
+    axvora-harness learn {{args}}
+
+learn-recall *args:
+    axvora-harness learn recall {{args}}
+
+learn-curator:
+    axvora-harness learn curator
+
+learn-metrics:
+    axvora-harness learn metrics
+
+collab *args:
+    axvora-harness collab {{args}}
+
+collab-status:
+    axvora-harness collab status

@@ -1228,6 +1228,10 @@ name = "axvora-resilience"
 version = "0.0.1"
 
 [[patch.unused]]
+name = "axvora-service-catalog"
+version = "0.0.1"
+
+[[patch.unused]]
 name = "axvora-storage"
 version = "0.0.1"
 
@@ -1273,6 +1277,10 @@ version = "0.0.1"
 
 [[patch.unused]]
 name = "axvora-resilience"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-service-catalog"
 version = "0.0.1"
 
 [[patch.unused]]
