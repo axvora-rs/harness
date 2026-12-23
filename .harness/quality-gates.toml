@@ -1,1 +1,37 @@
 schema = 1
+
+[[gates]]
+id = "fmt"
+tier = "fast"
+description = "Rust formatting is canonical."
+command = ["cargo", "fmt", "--all", "--", "--check"]
+scope = "workspace"
+level = "compile"
+required = true
+
+[[gates]]
+id = "clippy"
+tier = "standard"
+description = "Clippy passes with warnings denied."
+command = [
+  "cargo",
+  "clippy",
+  "-p",
+  "axvora-harness",
+  "--all-targets",
+  "--",
+  "-D",
+  "warnings",
+]
+scope = "workspace"
+level = "compile"
+required = true
+
+[[gates]]
+id = "unit-tests"
+tier = "standard"
+description = "Harness library tests pass."
+command = ["cargo", "test", "-p", "axvora-harness", "--lib"]
+scope = "workspace"
+level = "unit"
+required = true
