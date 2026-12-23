@@ -13,7 +13,10 @@ reported as a typed unsupported capability. The harness does not start either
 service or send requests to cloud providers.
 
 See [Local provider support](docs/harness/local-ollama.md) for APIs, limits,
-usage, and the current runtime validation status.
+usage, and the current runtime validation status. Provider-neutral agent
+runtime discovery, capability-based routing, and recorded execution are
+documented in [agent runtimes](docs/harness/agent-runtime.md); OpenCode is one
+adapter, and inference providers are not agent runtimes.
 
 ## Build and install locally
 
@@ -32,6 +35,14 @@ Justfile from the managed project with `just --justfile
 /path/to/harness/justfile --working-directory . harness-init`. Then use
 `axvora-harness --help` or the
 [quickstart](docs/harness/quickstart.md).
+
+Capability discovery and turning a business specification into validated
+requirements are documented in
+[capability discovery and business specifications](docs/harness/specification.md).
+Reusable recipes, deployment topology validation, and the verified reference
+journey are documented in [recipes](docs/harness/recipes.md),
+[topology](docs/harness/topology.md), and
+[reference journey](docs/harness/reference-journey.md).
 
 ## Repository layout
 

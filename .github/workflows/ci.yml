@@ -27,6 +27,30 @@ jobs:
       doc-all-features: false
       package-verify: true
 
+  node-integration:
+    # Plugin conformance fixtures require Node >= 23 (direct TypeScript
+    # execution via type stripping). HARNESS_REQUIRE_EXTERNALS turns a missing
+    # runtime into a failure instead of a silent skip.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      HARNESS_REQUIRE_EXTERNALS: "1"
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: dtolnay/rust-toolchain@8fb61af69707f5f85ec8c197f40cb6180e027d91
+      - name: Install Node.js
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(curl -fsSL https://nodejs.org/dist/index.json | jq -r '[.[] | select(.version | startswith("v24."))][0].version')"
+          test -n "$version"
+          curl -fsSL "https://nodejs.org/dist/$version/node-$version-linux-x64.tar.xz" | tar -xJ
+          echo "$PWD/node-$version-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Node-dependent integration tests
+        shell: bash
+        run: cargo test --locked --workspace --test plugin_stdio --test plugin_cli
+
   release-audit:
     runs-on: ubuntu-latest
     permissions:
