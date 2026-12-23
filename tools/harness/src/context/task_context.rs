@@ -22,6 +22,8 @@ use crate::model::EvidenceStatus;
 use crate::store::Harness;
 use crate::tasks;
 
+mod mandatory;
+
 /// A complete, bounded context package ready for LLM consumption.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TaskContextPackage {
@@ -30,6 +32,10 @@ pub struct TaskContextPackage {
     pub profile: String,
     pub estimated_tokens: usize,
     pub max_budget: usize,
+    #[serde(default)]
+    pub truncated: bool,
+    #[serde(skip)]
+    pub(crate) mandatory_chars: usize,
     pub content: String,
 }
 
@@ -68,43 +74,21 @@ pub fn assemble_task_context(
         .by_id(&task.requirement)
         .ok_or_else(|| HarnessError::Config(format!("unknown requirement {}", task.requirement)))?;
 
-    let mut out = String::new();
-
-    // 1. Task Objective & Acceptance Criteria
-    let mut header = String::new();
-    header.push_str(&format!("# Task Context Package: {}\n\n", task.id));
-    header.push_str(&format!(
-        "**{}** (`{}`, Priority: {})\n",
-        task.title,
-        requirement.id,
-        task.priority.as_str()
-    ));
-    header.push_str(&format!(
-        "Context Profile: `{prof_name}` (Budget: {} tokens)\n\n",
-        profile.retrieval_tokens
-    ));
-
-    header.push_str("## 1. Objective & Invariants\n\n");
-    if requirement.description.is_empty() {
-        header.push_str(&format!("{}\n\n", requirement.title));
-    } else {
-        header.push_str(&format!("{}\n\n", requirement.description));
+    let mut out = mandatory::render(task, requirement, &snapshot, prof_name, profile.retrieval_tokens);
+    if estimate_tokens(&out) > profile.retrieval_tokens {
+        return Err(crate::error::HarnessError::Usage(
+            "mandatory task context exceeds the selected budget; select a larger profile".into(),
+        ));
     }
-
-    header.push_str("## 2. Acceptance Criteria (MANDATORY)\n\n");
-    if requirement.acceptance.is_empty() {
-        header.push_str(
-            "- [ ] Implement verified functionality according to requirement specification.\n",
-        );
+    let mandatory_chars = out.chars().count();
+    let mut truncated = false;
+    tracker.record(BudgetCategory::TaskRequirements, estimate_tokens(&out));
+    let objective = if requirement.description.is_empty() {
+        &requirement.title
     } else {
-        for criterion in &requirement.acceptance {
-            header.push_str(&format!("- [ ] {criterion}\n"));
-        }
-    }
-    header.push('\n');
-
-    tracker.record(BudgetCategory::TaskRequirements, estimate_tokens(&header));
-    out.push_str(&header);
+        &requirement.description
+    };
+    out.push_str(&format!("## Objective details\n\n{objective}\n\n"));
 
     // 2. Targeted Repository Map (LOD bounded)
     if let Ok(Some(semantic)) = SemanticIndex::load(h.root()) {
@@ -184,7 +168,8 @@ pub fn assemble_task_context(
             }
         }
 
-        let (bounded_doc, _) = truncate_to_tokens(&doc_sec, profile.docs_tokens);
+        let (bounded_doc, doc_truncated) = truncate_to_tokens(&doc_sec, profile.docs_tokens);
+        truncated |= doc_truncated;
         tracker.record(
             BudgetCategory::RetrievedDocumentation,
             estimate_tokens(&bounded_doc),
@@ -311,23 +296,7 @@ pub fn assemble_task_context(
     // 6. Verification Requirements & Prior Evidence
     let mut verif_sec = String::new();
     verif_sec.push_str("## 7. Verification Gates & Required Evidence\n\n");
-    verif_sec.push_str(&format!(
-        "- **Required Evidence Level**: `{}`\n",
-        requirement.required_level.as_str()
-    ));
-    verif_sec.push_str(&format!(
-        "- **Required Gates**: {}\n",
-        if requirement.gates.is_empty() {
-            "(none declared)".to_string()
-        } else {
-            requirement
-                .gates
-                .iter()
-                .map(|g| format!("`{g}`"))
-                .collect::<Vec<_>>()
-                .join(", ")
-        }
-    ));
+    verif_sec.push_str("Required gates and evidence level are listed above.\n");
 
     let records = evidence::load_all(h)?;
     let task_records: Vec<_> = records.iter().filter(|r| r.task == task.id).collect();
@@ -364,6 +333,7 @@ pub fn assemble_task_context(
 
     out.push_str(&verif_sec);
 
+    let (out, budget_truncated) = truncate_to_tokens(&out, profile.retrieval_tokens);
     let total_est = estimate_tokens(&out);
 
     Ok(TaskContextPackage {
@@ -372,6 +342,8 @@ pub fn assemble_task_context(
         profile: prof_name.to_string(),
         estimated_tokens: total_est,
         max_budget: profile.retrieval_tokens,
+        truncated: truncated || budget_truncated,
+        mandatory_chars,
         content: out,
     })
 }

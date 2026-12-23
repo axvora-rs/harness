@@ -280,3 +280,44 @@ fn test_task_context_assembly() {
     assert!(pkg.content.contains("Objective & Invariants"));
     assert!(pkg.content.contains("Acceptance Criteria"));
 }
+
+#[test]
+fn task_context_enforces_the_selected_budget_for_large_requirements() {
+    let root = context_fixture();
+    fs::write(
+        root.path().join(".harness/requirements.toml"),
+        format!(
+            "[[requirements]]\nid = \"CTX-001\"\ntitle = \"Context fixture\"\ndescription = \"{}\"\nimplementation = [\"crates/sample/src\"]\n",
+            "large requirement ".repeat(4_000)
+        ),
+    )
+    .expect("write large requirement");
+    let harness = Harness::open(root.path()).expect("open fixture");
+    let package = assemble_task_context(&harness, Some("T-CTX-001"), Some("minimal"))
+        .expect("assemble bounded context");
+    assert!(package.estimated_tokens <= package.max_budget);
+    assert_eq!(package.estimated_tokens, estimate_tokens(&package.content));
+    assert!(package.truncated);
+}
+
+#[test]
+fn token_truncation_respects_dense_words_and_unicode() {
+    use axvora_harness::context::budget::truncate_to_tokens;
+    for text in ["a b c d e f g h", "é🦀 漢字 🦀 é", "one\ntwo\nthree\n"] {
+        for limit in 0..8 {
+            let (prefix, _) = truncate_to_tokens(text, limit);
+            assert!(text.starts_with(&prefix));
+            assert!(estimate_tokens(&prefix) <= limit);
+        }
+    }
+}
+
+#[test]
+fn task_context_does_not_overwrite_cached_maps() {
+    let root = context_fixture();
+    let map = root.path().join(".harness/context/maps/map_lod_1.md");
+    fs::write(&map, "existing map").expect("write map");
+    let harness = Harness::open(root.path()).expect("open fixture");
+    assemble_task_context(&harness, Some("T-CTX-001"), Some("minimal")).expect("assemble context");
+    assert_eq!(fs::read_to_string(map).expect("read map"), "existing map");
+}

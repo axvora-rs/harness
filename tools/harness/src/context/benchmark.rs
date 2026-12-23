@@ -112,15 +112,15 @@ pub fn run_benchmarks(root: &Path) -> Result<ContextBenchmarkReport> {
 
     // Generate the LOD-2 map once and report its measured size at report
     // level; it is session-shared context, not a per-query cost.
-    let repomap_tokens = generate_map(
+    let repomap = generate_map(
         root,
         &semantic,
         graph.as_ref(),
         2,
         &super::config::RepoMapBudgets::default(),
-    )
-    .map(|m| m.token_estimate)
-    .unwrap_or(0);
+    )?;
+    repomap.cache(root)?;
+    let repomap_tokens = repomap.token_estimate;
 
     let mut scenarios = Vec::new();
     for query in scenario_queries(&semantic) {

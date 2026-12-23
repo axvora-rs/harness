@@ -320,6 +320,12 @@ fn opencode_then_codex_share_one_goal_without_duplicate_execution() {
     );
     assert_eq!(integrated[0]["task"], claimed_by_codex);
     assert!(integrated[0]["estimated_tokens"].is_number());
+    let content = integrated[0]["content"].as_str().expect("context content");
+    assert!(content.contains('\n'));
+    assert_eq!(
+        integrated[0]["estimated_tokens"].as_u64(),
+        Some(axvora_harness::context::estimate_tokens(content) as u64)
+    );
     assert!(integrated[1]["results"].is_array());
     assert_eq!(integrated[2]["identity"]["agent"], "codex");
     assert!(integrated[3].is_array());
