@@ -102,4 +102,6 @@ mod verify;
 pub use recover::{block, counts, fail, heartbeat, priority_of, retry, show, unblock};
 pub use start::{StartOutcome, release, release_fenced, start};
 pub use sync::{SyncReport, sync};
-pub use verify::{GateReport, VerifyReport, complete, complete_fenced, review_outcome, verify};
+pub use verify::{
+    GateReport, VerifyReport, complete, complete_fenced, review_by_session, review_outcome, verify,
+};

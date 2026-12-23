@@ -47,7 +47,6 @@ pub fn tools() -> Vec<Value> {
             json!({
                 "task": { "type": "string" },
                 "pass": { "type": "boolean" },
-                "reviewer": { "type": "string" },
                 "findings": { "type": "array", "items": { "type": "string" } }
             }),
             &["pass"],
@@ -175,7 +174,6 @@ fn task_review(root: &Path, agent: Option<&str>, arguments: &Value) -> Result<Va
         .ok_or_else(|| {
             crate::error::HarnessError::Usage("pass (boolean) is required".to_owned())
         })?;
-    let reviewer = optional(arguments, "reviewer").unwrap_or("axvora-plugin");
     let findings: Vec<String> = arguments
         .get("findings")
         .and_then(Value::as_array)
@@ -188,7 +186,7 @@ fn task_review(root: &Path, agent: Option<&str>, arguments: &Value) -> Result<Va
         })
         .unwrap_or_default();
     let status =
-        crate::tasks::review_outcome(&h, optional(arguments, "task"), passed, reviewer, &findings)?;
+        crate::tasks::review_by_session(&h, optional(arguments, "task"), passed, &findings)?;
     Ok(json!({ "status": status }))
 }
 
