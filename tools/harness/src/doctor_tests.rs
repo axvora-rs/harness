@@ -1,4 +1,4 @@
-use super::stale_gates_without_replacement;
+use super::evidence::stale_gates_without_replacement;
 use crate::model::{EvidenceRecord, EvidenceStatus, EvidenceSummary, Fingerprint};
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -1,13 +1,16 @@
 //! Repository and harness consistency diagnostics.
 
-use std::collections::{BTreeMap, BTreeSet};
+mod docs;
+mod evidence;
+
+pub use docs::markdown_links;
+
+use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
 
 use crate::error::Result;
-use crate::evidence;
 use crate::graph;
-use crate::model::{EvidenceRecord, EvidenceStatus, RequirementStatus, TaskStatus};
+use crate::model::{RequirementStatus, TaskStatus};
 use crate::store::{Harness, now_rfc3339, parse_timestamp, sha256_hex};
 
 /// Diagnostic severity.
@@ -235,67 +238,7 @@ pub fn run(h: &Harness) -> Result<DoctorReport> {
             }
         }
 
-        // Freshness of verified tasks.
-        let records = evidence::load_all(h)?;
-        let mut digests: BTreeMap<String, String> = BTreeMap::new();
-        for task in snapshot
-            .tasks
-            .tasks
-            .iter()
-            .filter(|task| task.status == TaskStatus::Verified)
-        {
-            let Some(requirement) = requirements.by_id(&task.requirement) else {
-                continue;
-            };
-            let digest = match digests.get(&requirement.id) {
-                Some(digest) => digest.clone(),
-                None => {
-                    let gates_file = h.gates()?;
-                    let fingerprint = evidence::fingerprint(h, requirement, &gates_file)?;
-                    digests.insert(requirement.id.clone(), fingerprint.digest.clone());
-                    fingerprint.digest
-                }
-            };
-            let fresh: Vec<_> = records
-                .iter()
-                .filter(|record| {
-                    record.task == task.id
-                        && record.fingerprint.digest == digest
-                        && record.status == EvidenceStatus::Pass
-                })
-                .collect();
-            let missing: Vec<&String> = requirement
-                .gates
-                .iter()
-                .filter(|gate| !fresh.iter().any(|record| &&record.gate == gate))
-                .collect();
-            if !missing.is_empty() {
-                report.push(
-                    Severity::Error,
-                    "evidence",
-                    format!(
-                        "{} is VERIFIED but lacks fresh passing evidence for: {}",
-                        task.id,
-                        missing
-                            .iter()
-                            .map(|gate| gate.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    ),
-                );
-            }
-        }
-
-        let stale_gate_count = stale_gates_without_replacement(&records, &digests).len();
-        if stale_gate_count > 0 {
-            report.push(
-                Severity::Warning,
-                "evidence",
-                format!(
-                    "{stale_gate_count} verified task gates have only stale evidence and must be re-run"
-                ),
-            );
-        }
+        evidence::check(h, requirements, snapshot, &mut report)?;
     }
 
     if let Some(skills) = &skills {
@@ -324,22 +267,7 @@ pub fn run(h: &Harness) -> Result<DoctorReport> {
         }
     }
 
-    check_doc_links(h.root(), &h.root.join("docs/index.md"), &mut report);
-    let harness_docs = h.root.join("docs/harness");
-    if harness_docs.is_dir()
-        && let Ok(entries) = fs::read_dir(&harness_docs)
-    {
-        for entry in entries.flatten() {
-            if entry
-                .path()
-                .extension()
-                .and_then(|extension| extension.to_str())
-                == Some("md")
-            {
-                check_doc_links(h.root(), &entry.path(), &mut report);
-            }
-        }
-    }
+    docs::check(h, &mut report);
 
     let lock_path = h.harness_dir().join(".lock");
     if lock_path.exists() {
@@ -398,78 +326,6 @@ pub fn run(h: &Harness) -> Result<DoctorReport> {
 
     Ok(report)
 }
-
-fn stale_gates_without_replacement(
-    records: &[EvidenceRecord],
-    current_digests: &BTreeMap<String, String>,
-) -> BTreeSet<(String, String)> {
-    let fresh_gates: BTreeSet<(String, String)> = records
-        .iter()
-        .filter_map(|record| {
-            let digest = current_digests.get(&record.requirement)?;
-            (record.fingerprint.digest == *digest)
-                .then(|| (record.task.clone(), record.gate.clone()))
-        })
-        .collect();
-
-    records
-        .iter()
-        .filter_map(|record| {
-            let digest = current_digests.get(&record.requirement)?;
-            (record.fingerprint.digest != *digest)
-                .then(|| (record.task.clone(), record.gate.clone()))
-        })
-        .filter(|gate| !fresh_gates.contains(gate))
-        .collect()
-}
-
-fn check_doc_links(root: &Path, file: &Path, report: &mut DoctorReport) {
-    let Ok(text) = fs::read_to_string(file) else {
-        return;
-    };
-    let base = file.parent().unwrap_or(root);
-    for target in markdown_links(&text) {
-        if target.starts_with("http://")
-            || target.starts_with("https://")
-            || target.starts_with("mailto:")
-            || target.starts_with('#')
-        {
-            continue;
-        }
-        let cleaned = target.split('#').next().unwrap_or(&target);
-        if cleaned.is_empty() {
-            continue;
-        }
-        let resolved = base.join(cleaned);
-        if !resolved.exists() {
-            let relative_file = file
-                .strip_prefix(root)
-                .map(|path| path.to_string_lossy().replace('\\', "/"))
-                .unwrap_or_else(|_| file.to_string_lossy().into_owned());
-            report.push(
-                Severity::Error,
-                "docs",
-                format!("{relative_file} links to missing {cleaned}"),
-            );
-        }
-    }
-}
-
-/// Extract markdown link targets (not images).
-pub fn markdown_links(text: &str) -> Vec<String> {
-    let mut links = Vec::new();
-    let mut rest = text;
-    while let Some(start) = rest.find("](") {
-        rest = &rest[start + 2..];
-        if let Some(end) = rest.find(')') {
-            let target = rest[..end].trim();
-            links.push(target.to_owned());
-            rest = &rest[end + 1..];
-        }
-    }
-    links
-}
-
 #[cfg(test)]
-#[path = "doctor_tests.rs"]
+#[path = "../doctor_tests.rs"]
 mod tests;
