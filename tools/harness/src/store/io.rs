@@ -62,6 +62,14 @@ pub(super) fn process_is_alive(pid: u32) -> bool {
 }
 
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    if path.exists() {
+        fs::copy(path, backup_path(path))?;
+    }
+    write_replace(path, bytes)
+}
+
+/// Atomically replace one file without creating a backup.
+pub(crate) fn write_replace(path: &Path, bytes: &[u8]) -> Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| HarnessError::State(format!("{} has no parent", path.display())))?;
@@ -79,22 +87,32 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
         std::process::id(),
         counter
     ));
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
     {
-        let mut file = File::create(&temporary)?;
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&temporary)?;
+    let result = (|| -> Result<()> {
+        if path.exists() {
+            file.set_permissions(fs::metadata(path)?.permissions())?;
+        }
         file.write_all(bytes)?;
         file.sync_all()?;
+        fs::rename(&temporary, path)?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
     }
-    if path.exists() {
-        fs::copy(path, backup_path(path))?;
-    }
-    fs::rename(&temporary, path)?;
+    result?;
     // Fsync the directory so the rename itself survives a power loss;
     // without it the new name can vanish while the old one is gone.
     #[cfg(unix)]
     {
-        if let Ok(dir) = File::open(parent) {
-            let _ = dir.sync_all();
-        }
+        File::open(parent)?.sync_all()?;
     }
     Ok(())
 }

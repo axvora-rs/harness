@@ -148,6 +148,12 @@ impl TaskScope {
         self.fields.mcp_servers.iter()
     }
 
+    pub(super) fn mcp_tools(
+        &self,
+    ) -> &std::collections::BTreeMap<String, std::collections::BTreeSet<String>> {
+        &self.fields.mcp_tools
+    }
+
     pub(super) fn plugins(&self) -> &[String] {
         &self.fields.plugins
     }
@@ -198,9 +204,7 @@ impl TaskScope {
         }
         for (server, tools) in &fields.mcp_tools {
             if !fields.mcp_servers.contains_key(server)
-                || tools.iter().any(|tool| {
-                    !crate::opencode::config::valid_argument(tool, types::MAX_NAME_BYTES)
-                })
+                || tools.iter().any(|tool| !valid_segment(tool))
             {
                 return Err(OpenCodeError::InvalidConfig);
             }
@@ -229,7 +233,7 @@ impl TaskScope {
             .any(|tools| !tools.is_empty())
         {
             limitations.push(
-                "MCP policy is enforced per server; selected tool names are inventory only"
+                "MCP tool restrictions rely on the client honoring generated permissions"
                     .to_owned(),
             );
         }

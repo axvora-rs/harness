@@ -16,36 +16,6 @@ pub use args::GoalCommand;
 
 use GoalCommand::*;
 
-fn acceptance(
-    statements: Vec<String>,
-    requirements: Vec<String>,
-    gates: Vec<String>,
-) -> Vec<goal::AcceptanceSpec> {
-    let mut specs: Vec<goal::AcceptanceSpec> = statements
-        .into_iter()
-        .map(|statement| goal::AcceptanceSpec {
-            statement,
-            requirement: None,
-            gate: None,
-        })
-        .collect();
-    specs.extend(
-        requirements
-            .into_iter()
-            .map(|requirement| goal::AcceptanceSpec {
-                statement: format!("{requirement} is verified with fresh evidence"),
-                requirement: Some(requirement),
-                gate: None,
-            }),
-    );
-    specs.extend(gates.into_iter().map(|gate| goal::AcceptanceSpec {
-        statement: format!("gate {gate} passes with fresh evidence"),
-        gate: Some(gate),
-        requirement: None,
-    }));
-    specs
-}
-
 pub(super) fn goal_command(h: &Harness, command: GoalCommand, json: bool) -> Result<()> {
     match command {
         Create {
@@ -68,7 +38,7 @@ pub(super) fn goal_command(h: &Harness, command: GoalCommand, json: bool) -> Res
                     title: title.unwrap_or_else(|| objective.chars().take(60).collect()),
                     objective,
                     requirements,
-                    acceptance: acceptance(accept, accept_requirements, accept_gates),
+                    acceptance: exec::acceptance(accept, accept_requirements, accept_gates),
                     repositories,
                     paths,
                     token_limit,
@@ -169,7 +139,7 @@ pub(super) fn goal_command(h: &Harness, command: GoalCommand, json: bool) -> Res
                     objective,
                     add_requirements,
                     remove_requirements,
-                    add_acceptance: acceptance(
+                    add_acceptance: exec::acceptance(
                         add_accept,
                         add_accept_requirements,
                         add_accept_gates,

@@ -26,7 +26,7 @@ mod time;
 pub use init::{InitReport, init};
 use io::hostname;
 pub(crate) use io::lock_is_stale;
-pub(crate) use io::{backup_path, parse_json_file, write_atomic};
+pub(crate) use io::{backup_path, parse_json_file, write_atomic, write_replace};
 use time::is_expired;
 pub use time::{compact_now, now_rfc3339, parse_timestamp, plus_seconds, sha256_hex};
 

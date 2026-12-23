@@ -159,19 +159,7 @@ fn optional<'a>(arguments: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 fn bounded(value: &str, max: usize) -> String {
-    let mut out = String::new();
-    for character in value.chars() {
-        if out.chars().count() >= max {
-            out.push_str("...");
-            break;
-        }
-        out.push(if character.is_control() {
-            ' '
-        } else {
-            character
-        });
-    }
-    out
+    crate::plugin_hook::truncate(value, max)
 }
 
 fn goal_summary(goal: &Goal) -> Value {
@@ -268,9 +256,12 @@ fn goal_next(h: &Harness, arguments: &Value) -> Result<Value> {
             }
         }));
     }
-    let session = h.ensure_session(None)?;
+    let session = h.current_identity()?.map(|(session, _)| session);
     let snapshot = h.snapshot()?;
-    let ready = crate::goal::ready_task(&snapshot, &goal, &session).map(task_summary);
+    let ready = session
+        .as_deref()
+        .and_then(|id| crate::goal::ready_task(&snapshot, &goal, id))
+        .map(task_summary);
     let review = crate::goal::review(h, &goal.id)?;
     Ok(json!({
         "goal": goal_summary(&goal),

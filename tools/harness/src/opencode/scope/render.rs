@@ -41,7 +41,11 @@ pub(super) fn render(
         json!({
             "servers": scope
                 .mcp_servers()
-                .map(|(name, entry)| (name.clone(), entry.render()))
+                .map(|(name, entry)| {
+                    let mut value = entry.render();
+                    value["codemode"] = json!(false);
+                    (name.clone(), value)
+                })
                 .collect::<Map<String, Value>>(),
         }),
     );
@@ -119,8 +123,21 @@ fn agents(scope: &TaskScope, provider: &ProviderSelection<'_>) -> Value {
     if let Some(steps) = scope.max_steps() {
         agent.insert("steps".to_owned(), json!(steps));
     }
-    if let Some(tools) = scope.native_tools() {
-        agent.insert("permissions".to_owned(), permission_rules(tools));
+    if scope.native_tools().is_some() || scope.mcp_servers().next().is_some() {
+        let mut rules = scope.native_tools().map_or_else(Vec::new, permission_rules);
+        for (server, _) in scope.mcp_servers() {
+            let prefix = normalized(server);
+            rules.push(json!({"action": format!("{prefix}_*"), "resource": "*", "effect": "deny"}));
+            if let Some(tools) = scope.mcp_tools().get(server) {
+                for tool in tools {
+                    rules.push(json!({
+                        "action": format!("{prefix}_{}", normalized(tool)),
+                        "resource": "*", "effect": "allow"
+                    }));
+                }
+            }
+        }
+        agent.insert("permissions".to_owned(), Value::Array(rules));
     }
     let name = scope
         .agent()
@@ -160,10 +177,16 @@ fn policies(scope: &TaskScope, provider_id: &str) -> Value {
     Value::Array(policies)
 }
 
-fn permission_rules(tools: &BTreeSet<String>) -> Value {
+fn normalized(name: &str) -> String {
+    name.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect()
+}
+
+fn permission_rules(tools: &BTreeSet<String>) -> Vec<Value> {
     let mut rules = vec![json!({"action": "*", "resource": "*", "effect": "deny"})];
     for tool in tools {
         rules.push(json!({"action": tool, "resource": "*", "effect": "allow"}));
     }
-    Value::Array(rules)
+    rules
 }

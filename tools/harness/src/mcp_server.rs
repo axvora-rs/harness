@@ -12,8 +12,10 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::contracts::{CapabilityManifest, PARSE_ERROR, error_response};
+use crate::contracts::{CapabilityManifest, INVALID_PARAMS, PARSE_ERROR, error_response};
+use crate::error::{HarnessError, Result};
 use crate::mcp::handle_mcp_message;
+use crate::mcp_access::{self, Access};
 
 /// Maximum accepted message line (1 MiB).
 pub const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
@@ -48,41 +50,69 @@ impl<'a> HarnessServer<'a> {
         }
         match method {
             "tools/list" => Some(self.list_tools(line)),
-            "tools/call" => self
-                .call_tool(&request)
-                .or_else(|| handle_mcp_message(line, &self.manifest)),
+            "tools/call" => self.call_tool(&request),
             _ => handle_mcp_message(line, &self.manifest),
         }
     }
 
     fn list_tools(&self, line: &str) -> String {
-        let mut response: Value = handle_mcp_message(line, &self.manifest)
-            .and_then(|response| serde_json::from_str(&response).ok())
+        let id = serde_json::from_str::<Value>(line)
+            .ok()
+            .and_then(|request| request.get("id").cloned())
             .unwrap_or(Value::Null);
-        let extra = crate::mcp_harness_tools::tools();
-        if let Some(tools) = response
-            .get_mut("result")
-            .and_then(|result| result.get_mut("tools"))
-            .and_then(Value::as_array_mut)
-        {
-            tools.extend(extra);
+        match Access::load(self.root) {
+            Ok(access) => {
+                let tools: Vec<&Value> = mcp_access::catalog()
+                    .iter()
+                    .filter(|tool| access.permits(mcp_access::name(tool)))
+                    .collect();
+                json!({"jsonrpc": "2.0", "id": id, "result": {"tools": tools}}).to_string()
+            }
+            Err(error) => error_response(id, INVALID_PARAMS, &error.to_string()),
         }
-        response.to_string()
     }
 
     fn call_tool(&self, request: &Value) -> Option<String> {
         let id = request.get("id")?.clone();
-        let params = request.get("params")?;
-        let name = params.get("name").and_then(Value::as_str)?;
+        let Some(params) = request.get("params") else {
+            return Some(error_response(id, INVALID_PARAMS, "missing params"));
+        };
+        let Some(name) = params.get("name").and_then(Value::as_str) else {
+            return Some(error_response(id, INVALID_PARAMS, "missing tool name"));
+        };
+        if !mcp_access::catalog()
+            .iter()
+            .any(|tool| mcp_access::name(tool) == name)
+        {
+            return Some(error_response(id, INVALID_PARAMS, "unknown tool"));
+        }
         let arguments = params
             .get("arguments")
             .cloned()
             .unwrap_or_else(|| json!({}));
-        let result = crate::mcp_harness_tools::call(self.root, self.agent, name, &arguments)?;
+        if let Err(error) =
+            Access::load(self.root).and_then(|access| access.check(name, &arguments))
+        {
+            return Some(tool_result(&id, json!({"error": error.to_string()}), true));
+        }
+        if matches!(name, "axvora_echo" | "axvora_capabilities") {
+            return handle_mcp_message(&request.to_string(), &self.manifest);
+        }
+        let result = self.execute(name, &arguments);
         Some(match result {
             Ok(value) => tool_result(&id, value, false),
             Err(error) => tool_result(&id, json!({ "error": error.to_string() }), true),
         })
+    }
+
+    fn execute(&self, name: &str, arguments: &Value) -> Result<Value> {
+        if name.starts_with("axvora_eco_") {
+            let bound = mcp_access::ecosystem_arguments(self.root, self.agent, name, arguments)?;
+            return crate::ecosystem::mcp_call(name, &bound)
+                .ok_or_else(|| HarnessError::Usage("unknown ecosystem tool".to_owned()))?;
+        }
+        crate::mcp_harness_tools::call(self.root, self.agent, name, arguments)
+            .ok_or_else(|| HarnessError::Usage("unknown harness tool".to_owned()))?
     }
 }
 
@@ -116,7 +146,17 @@ pub fn serve_stdio<R: BufRead, W: Write>(
     mut reader: R,
     mut writer: W,
 ) -> io::Result<()> {
-    let server = HarnessServer::new(root, agent, manifest);
+    let generated;
+    let agent = match agent {
+        Some(agent) => agent,
+        None => {
+            let mut random = [0_u8; 16];
+            getrandom::fill(&mut random).map_err(|error| io::Error::other(error.to_string()))?;
+            generated = format!("mcp-{}", crate::store::sha256_hex(&random));
+            &generated
+        }
+    };
+    let server = HarnessServer::new(root, Some(agent), manifest);
     while let Some((line, truncated)) = read_line_bounded(&mut reader, MAX_MESSAGE_BYTES)? {
         if line.trim().is_empty() {
             continue;
@@ -223,7 +263,7 @@ mod tests {
             .collect();
         assert!(names.contains(&"axvora_workspace"));
         assert!(names.contains(&"axvora_goal_next"));
-        assert!(names.contains(&"axvora_eco_status"));
+        assert!(!names.contains(&"axvora_eco_status"));
     }
 
     #[test]

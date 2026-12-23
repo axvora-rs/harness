@@ -72,10 +72,13 @@ impl Ecosystem {
                         existing.repo
                     )));
                 }
-                existing.agent = agent.to_owned();
+                if existing.agent != agent || (ecosystem_scope && !existing.ecosystem_scope) {
+                    return Err(HarnessError::Refused(
+                        "registered session identity and scope cannot be changed".to_owned(),
+                    ));
+                }
                 existing.status = SessionStatus::Active;
                 existing.last_seen = now.clone();
-                existing.ecosystem_scope |= ecosystem_scope;
                 existing.heartbeat_seq = existing.heartbeat_seq.saturating_add(1);
                 return Ok(existing.clone());
             }

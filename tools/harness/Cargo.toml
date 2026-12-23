@@ -13,12 +13,13 @@ description = "Dependency-aware, evidence-based engineering harness for AXVORA."
 default = []
 ollama = ["dep:ureq"]
 unsloth = ["dep:ureq"]
-mcp = []
+mcp = ["dep:getrandom"]
 acp = []
 mcp-http = ["mcp", "dep:ureq"]
 sandbox-landlock = ["dep:landlock"]
 
 [dependencies]
+getrandom = { version = "0.4", optional = true }
 jiff.workspace = true
 clap.workspace = true
 serde.workspace = true

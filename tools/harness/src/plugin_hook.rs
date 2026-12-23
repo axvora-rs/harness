@@ -103,13 +103,16 @@ pub fn run(root: &Path, client: Client, event: Event) -> Result<()> {
 }
 
 fn read_input() -> Result<HookInput> {
-    let mut raw = String::new();
+    let mut raw = Vec::new();
     std::io::stdin()
         .lock()
-        .take(MAX_INPUT_BYTES)
-        .read_to_string(&mut raw)
+        .take(MAX_INPUT_BYTES * 4 + 1)
+        .read_to_end(&mut raw)
         .map_err(|error| HarnessError::State(format!("hook input read failed: {error}")))?;
-    Ok(serde_json::from_str(&raw).unwrap_or_default())
+    if raw.len() as u64 > MAX_INPUT_BYTES {
+        return Ok(HookInput::default());
+    }
+    Ok(serde_json::from_slice(&raw).unwrap_or_default())
 }
 
 fn response(client: Client, event: Event, context: Option<&str>, input: &HookInput) -> Value {
@@ -253,17 +256,14 @@ fn clean(value: &str) -> String {
 
 /// Strip control characters and cap length.
 pub fn truncate(value: &str, max: usize) -> String {
-    let mut out = String::new();
-    for character in value.chars() {
-        if out.chars().count() >= max {
-            out.push_str("...");
-            break;
-        }
-        out.push(if character.is_control() {
-            ' '
-        } else {
-            character
-        });
+    let mut chars = value.chars();
+    let mut out: String = chars
+        .by_ref()
+        .take(max)
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    if chars.next().is_some() {
+        out.push_str("...");
     }
     out
 }

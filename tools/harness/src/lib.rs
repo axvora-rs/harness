@@ -31,6 +31,8 @@ pub mod learning;
 #[cfg(feature = "mcp")]
 pub mod mcp;
 #[cfg(feature = "mcp")]
+mod mcp_access;
+#[cfg(feature = "mcp")]
 pub mod mcp_harness_goals;
 #[cfg(feature = "mcp")]
 pub mod mcp_harness_tasks;
