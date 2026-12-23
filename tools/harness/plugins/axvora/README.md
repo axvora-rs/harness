@@ -7,6 +7,7 @@ and verified handoff without replacing the agent.
 
 ```text
 plugin.json                 Agent Plugins v1 manifest + org.axvora extension
+.codex-plugin/plugin.json   Native Codex descriptor
 mcp.json                    MCP server: axvora-harness mcp serve
 hooks/hooks.json            Codex lifecycle hooks
 opencode/                   OpenCode V2 adapter (thin, bounded)

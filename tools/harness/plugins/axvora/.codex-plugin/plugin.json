@@ -1,0 +1,7 @@
+{
+  "name": "axvora",
+  "version": "0.2.1",
+  "description": "AXVORA engineering context and coordination",
+  "mcpServers": "./mcp.json",
+  "hooks": "./hooks/hooks.json"
+}
