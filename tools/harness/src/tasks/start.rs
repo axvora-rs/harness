@@ -5,7 +5,7 @@ use crate::graph;
 use crate::model::{Failure, FailureKind, TaskStatus};
 use crate::store::{Harness, now_rfc3339, parse_timestamp, plus_seconds};
 
-use super::{clear_active, lease_expired, resolve_active, transition};
+use super::{clear_active, lease_expired, require_lease, resolve_active, transition};
 
 /// Outcome of starting a task.
 #[derive(Debug)]
@@ -204,6 +204,11 @@ pub fn start(h: &Harness, task_id: Option<&str>) -> Result<StartOutcome> {
 
 /// Release this session's lease and return the task to the ready queue.
 pub fn release(h: &Harness, task_id: Option<&str>) -> Result<String> {
+    release_fenced(h, task_id, None)
+}
+
+/// Release only while the supplied lease epoch is current.
+pub fn release_fenced(h: &Harness, task_id: Option<&str>, epoch: Option<u64>) -> Result<String> {
     let session = h.ensure_session(None)?;
     h.mutate(|snapshot| {
         let id = resolve_active(snapshot, task_id, &session)?;
@@ -226,6 +231,7 @@ pub fn release(h: &Harness, task_id: Option<&str>) -> Result<String> {
                 task.status.as_str()
             )));
         }
+        require_lease(task, &session, epoch)?;
         transition(task, TaskStatus::Ready)?;
         task.lease = None;
         task.owner = None;

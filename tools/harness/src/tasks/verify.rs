@@ -7,10 +7,15 @@ use crate::model::{
 };
 use crate::store::{Harness, now_rfc3339};
 
-use super::{clear_active, resolve_active, transition};
+use super::{clear_active, require_lease, resolve_active, transition};
 
 /// Mark the active task implemented.
 pub fn complete(h: &Harness, task_id: Option<&str>) -> Result<String> {
+    complete_fenced(h, task_id, None)
+}
+
+/// Complete only while the supplied lease epoch is current.
+pub fn complete_fenced(h: &Harness, task_id: Option<&str>, epoch: Option<u64>) -> Result<String> {
     let session = h.ensure_session(None)?;
     h.mutate(|snapshot| {
         let id = resolve_active(snapshot, task_id, &session)?;
@@ -25,6 +30,7 @@ pub fn complete(h: &Harness, task_id: Option<&str>) -> Result<String> {
                 task.status.as_str()
             )));
         }
+        require_lease(task, &session, epoch)?;
         transition(task, TaskStatus::Implemented)?;
         task.lease = None;
         task.notes.push(format!("implemented at {}", now_rfc3339()));
