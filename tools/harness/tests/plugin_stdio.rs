@@ -69,8 +69,30 @@ fn node_fixture_plugin(timeout: Duration) -> StdioPlugin {
     .expect("node reference plugin spawns")
 }
 
+/// Node is an external prerequisite, like a database for conformance tests.
+///
+/// A missing runtime skips the test locally (libtest has no SKIPPED status, so
+/// the marker line is the record). In the mandatory CI environment
+/// (`HARNESS_REQUIRE_EXTERNALS=1`) the same condition is a hard failure: a
+/// skipped mandatory integration test must never look like a pass.
+fn require_node() -> bool {
+    if std::env::var_os("PATH")
+        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join("node").is_file()))
+    {
+        return true;
+    }
+    if std::env::var_os("HARNESS_REQUIRE_EXTERNALS").is_some() {
+        panic!("node is required but was not found on PATH");
+    }
+    eprintln!("SKIPPED: node is not installed in this environment");
+    false
+}
+
 #[test]
 fn node_plugin_negotiates_capabilities_over_stdio() {
+    if !require_node() {
+        return;
+    }
     let mut plugin = node_fixture_plugin(Duration::from_secs(5));
     let manifest = CapabilityManifest::new([Capability::Cancellation, Capability::Embeddings]);
 
@@ -91,6 +113,9 @@ fn node_plugin_negotiates_capabilities_over_stdio() {
 
 #[test]
 fn node_plugin_rejections_leave_the_stream_usable() {
+    if !require_node() {
+        return;
+    }
     let mut plugin = node_fixture_plugin(Duration::from_secs(5));
     let mut future = CapabilityManifest::new([Capability::Cancellation]);
     future.contract_version = 99;
@@ -619,7 +644,9 @@ fn acp_testy_interop_initialize_and_session() {
 #[test]
 fn acp_agent_binary_serves_session_lifecycle_over_stdio() {
     let binary = env!("CARGO_BIN_EXE_axvora-acp-agent");
-    let mut plugin = StdioPlugin::spawn(Path::new(binary), &[], None, Duration::from_secs(5))
+    // Generous deadline: the ACP binary can be scheduled late when the whole
+    // workspace test matrix runs in parallel.
+    let mut plugin = StdioPlugin::spawn(Path::new(binary), &[], None, Duration::from_secs(20))
         .expect("axvora-acp-agent spawns");
 
     let init = rpc(
