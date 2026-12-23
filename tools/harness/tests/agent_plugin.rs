@@ -128,3 +128,135 @@ fn mcp_stdio_server_lists_tools_and_calls_workspace() {
     );
     assert_eq!(workspace["project"], "AXVORA");
 }
+
+#[test]
+fn hook_ignores_payload_cwd_and_never_echoes_tool_input() {
+    let directory = project();
+    let other = project();
+    let h = store::Harness::open(other.path()).expect("open other");
+    axvora_harness::goal::create(
+        &h,
+        axvora_harness::goal::CreateRequest {
+            title: "SECRET-GOAL".to_owned(),
+            objective: "SECRET-OBJECTIVE".to_owned(),
+            requirements: Vec::new(),
+            acceptance: vec![axvora_harness::goal::AcceptanceSpec {
+                statement: "done".to_owned(),
+                requirement: None,
+                gate: None,
+            }],
+            repositories: Vec::new(),
+            paths: Vec::new(),
+            token_limit: None,
+            model_call_limit: None,
+            attempt_limit: None,
+            duration_limit_secs: None,
+        },
+    )
+    .expect("goal");
+    let payload = serde_json::json!({
+        "cwd": other.path(),
+        "session_id": "s1",
+        "tool_input": { "token": "SUPER-SECRET" },
+    })
+    .to_string();
+    let (code, stdout, stderr) = cli(
+        directory.path(),
+        &["plugin", "hook", "codex", "SessionStart"],
+        &payload,
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(!stdout.contains("SECRET-GOAL"), "{stdout}");
+    assert!(!stdout.contains("SECRET-OBJECTIVE"), "{stdout}");
+    assert!(!stdout.contains("SUPER-SECRET"), "{stdout}");
+    assert!(stdout.contains("initialized"), "{stdout}");
+}
+
+#[test]
+fn hook_strips_control_characters_and_bounds_oversized_input() {
+    let directory = project();
+    let (code, stdout, stderr) = cli(
+        directory.path(),
+        &["plugin", "hook", "opencode", "UserPromptSubmit"],
+        r#"{"session_id":"bad\u0007id","tool_name":"to\u0000ol"}"#,
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    let value: serde_json::Value = serde_json::from_str(&stdout).expect("json");
+    assert_eq!(value["session_id"], "bad id");
+    assert_eq!(value["tool"], "to ol");
+
+    let oversized = format!(r#"{{"session_id":"{}"}}"#, "a".repeat(300 * 1024));
+    let (code, stdout, stderr) = cli(
+        directory.path(),
+        &["plugin", "hook", "opencode", "SessionStart"],
+        &oversized,
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    serde_json::from_str::<serde_json::Value>(&stdout).expect("bounded input still answers");
+}
+
+#[cfg(feature = "mcp")]
+#[test]
+fn plugin_doctor_reports_missing_install_and_then_health() {
+    let directory = project();
+    let (code, stdout, _) = cli(
+        directory.path(),
+        &["--json", "plugin", "doctor", "opencode"],
+        "",
+    );
+    assert_eq!(code, 4, "unhealthy install is refused");
+    let value: serde_json::Value = serde_json::from_str(&stdout).expect("json");
+    assert_eq!(value["healthy"], false);
+
+    let (code, _, stderr) = cli(directory.path(), &["plugin", "install", "opencode"], "");
+    assert_eq!(code, 0, "stderr: {stderr}");
+    let (code, stdout, stderr) = cli(
+        directory.path(),
+        &["--json", "plugin", "doctor", "opencode"],
+        "",
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    let value: serde_json::Value = serde_json::from_str(&stdout).expect("json");
+    assert_eq!(value["healthy"], true);
+}
+
+#[test]
+fn duplicate_hook_events_do_not_mutate_state() {
+    let directory = project();
+    let state = directory.path().join(".harness/state.json");
+    let before = std::fs::read(&state).expect("state");
+    for _ in 0..2 {
+        let (code, _, stderr) = cli(
+            directory.path(),
+            &["plugin", "hook", "codex", "SessionStart"],
+            r#"{"session_id":"s1"}"#,
+        );
+        assert_eq!(code, 0, "stderr: {stderr}");
+    }
+    assert_eq!(before, std::fs::read(&state).expect("state"));
+}
+
+#[test]
+fn compaction_context_respects_each_client_output_contract() {
+    let directory = project();
+    let (code, codex, stderr) = cli(
+        directory.path(),
+        &["plugin", "hook", "codex", "PreCompact"],
+        r#"{"session_id":"s1"}"#,
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(codex.trim(), "{}", "Codex PreCompact cannot emit context");
+    let (code, opencode, stderr) = cli(
+        directory.path(),
+        &["plugin", "hook", "opencode", "PreCompact"],
+        r#"{"session_id":"s1"}"#,
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    let value: serde_json::Value = serde_json::from_str(&opencode).expect("json");
+    assert!(
+        value["context"]
+            .as_str()
+            .is_some_and(|context| context.contains("preserve across compaction")),
+        "{value}"
+    );
+}

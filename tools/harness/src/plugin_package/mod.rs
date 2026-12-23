@@ -16,9 +16,15 @@ use crate::error::{HarnessError, Result};
 
 mod assets;
 mod config;
+mod ownership;
+mod paths;
+mod transaction;
 
 use assets::{CODEX_HOOKS, OPENCODE_ASSETS, owned_manifest};
 pub use assets::{PLUGIN_ID, PLUGIN_VERSION};
+use paths::{
+    VERSION_FILE, codex_config, codex_hooks, ensure_no_symlink, opencode_config, plugin_dir,
+};
 
 /// Client whose plugin files are managed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +70,8 @@ pub struct StatusReport {
     pub version: Option<String>,
     /// Whether this binary can serve the MCP endpoint the config points at.
     pub mcp_available: bool,
+    /// Whether a committed rollback snapshot exists.
+    pub rollback_available: bool,
 }
 
 /// Result of uninstall.
@@ -75,55 +83,63 @@ pub struct UninstallReport {
     pub config_changed: bool,
 }
 
-const VERSION_FILE: &str = ".axvora-owned.json";
-const TOML_BEGIN: &str = "# >>> axvora-harness plugin (managed)";
-const TOML_END: &str = "# <<< axvora-harness plugin";
-
-fn plugin_dir(root: &Path) -> PathBuf {
-    root.join(".opencode").join("plugins").join("axvora")
-}
-
-fn opencode_config(root: &Path) -> Result<PathBuf> {
-    for candidate in [
-        root.join(".opencode").join("opencode.json"),
-        root.join("opencode.json"),
-    ] {
-        if candidate.exists() {
-            return Ok(candidate);
-        }
-    }
-    for candidate in [
-        root.join(".opencode").join("opencode.jsonc"),
-        root.join("opencode.jsonc"),
-    ] {
-        if candidate.exists() {
-            return Err(HarnessError::Config(format!(
-                "{} uses JSONC; add the plugin entry manually",
-                candidate.display()
-            )));
-        }
-    }
-    Ok(root.join(".opencode").join("opencode.json"))
-}
-
-fn codex_config(root: &Path) -> PathBuf {
-    root.join(".codex").join("config.toml")
-}
-
-fn codex_hooks(root: &Path) -> PathBuf {
-    root.join(".codex").join("hooks.json")
-}
-
 /// Install or update one client's plugin files under `root`.
 pub fn install(root: &Path, client: Client, force: bool) -> Result<InstallReport> {
-    match client {
-        Client::Opencode => install_opencode(root, force),
-        Client::Codex => install_codex(root),
+    let _lock = transaction::InstallLock::acquire(root)?;
+    let config_path = match client {
+        Client::Opencode => opencode_config(root)?,
+        Client::Codex => codex_config(root),
+    };
+    let managed = paths::managed_files(root, client);
+    for path in managed.iter().chain([&config_path]) {
+        ensure_no_symlink(root, path)?;
     }
+    let json_path = match client {
+        Client::Opencode => config_path.clone(),
+        Client::Codex => codex_hooks(root),
+    };
+    ensure_no_symlink(root, &config::backup_path(&json_path))?;
+    match client {
+        Client::Opencode => {
+            let mut document = config::read_json(&config_path)?;
+            let relative = config::relative_plugin_path(&config_path, &plugin_dir(root));
+            config::merge_opencode(&mut document, &relative, force)?;
+            if !force {
+                for asset in OPENCODE_ASSETS {
+                    let path = plugin_dir(root).join(asset.path);
+                    if path.exists() && fs::read_to_string(&path)? != asset.content {
+                        return Err(HarnessError::Config(format!(
+                            "{} exists with different content; rerun with --force",
+                            path.display()
+                        )));
+                    }
+                }
+            }
+        }
+        Client::Codex => {
+            config::merge_codex_toml(&config::read_text(&config_path)?, force)?;
+            config::merge_codex_hooks(&mut config::read_json(&json_path)?)?;
+        }
+    }
+    let mut snapshot = transaction::Snapshot::capture(root, client, &config_path, &managed)?;
+    let report = match client {
+        Client::Opencode => install_opencode(root, force, &config_path)?,
+        Client::Codex => install_codex(root, &config_path, force)?,
+    };
+    snapshot.commit()?;
+    Ok(report)
 }
 
-fn install_opencode(root: &Path, force: bool) -> Result<InstallReport> {
+fn install_opencode(root: &Path, force: bool, config_path: &Path) -> Result<InstallReport> {
     let directory = plugin_dir(root);
+    ensure_no_symlink(root, &directory)?;
+    ensure_no_symlink(root, config_path)?;
+    // Validate and stage the configuration merge before writing any file, so
+    // a refused merge leaves the project untouched.
+    let relative = config::relative_plugin_path(config_path, &directory);
+    let mut document = config::read_json(config_path)?;
+    config::merge_opencode(&mut document, &relative, force)?;
+
     let mut written = Vec::new();
     for asset in OPENCODE_ASSETS {
         let path = directory.join(asset.path);
@@ -146,14 +162,10 @@ fn install_opencode(root: &Path, force: bool) -> Result<InstallReport> {
     fs::write(&version_path, owned_manifest())?;
     written.push(version_path);
 
-    let config_path = opencode_config(root)?;
-    let relative = config::relative_plugin_path(&config_path, &directory);
-    let mut document = config::read_json(&config_path)?;
-    config::merge_opencode(&mut document, &relative, force)?;
-    config::write_json(&config_path, &document)?;
+    config::write_json(root, config_path, &document)?;
     Ok(InstallReport {
         client: Client::Opencode,
-        config: config_path,
+        config: config_path.to_path_buf(),
         written,
         notes: {
             let mut notes = vec![
@@ -172,19 +184,19 @@ fn install_opencode(root: &Path, force: bool) -> Result<InstallReport> {
     })
 }
 
-fn install_codex(root: &Path) -> Result<InstallReport> {
+fn install_codex(root: &Path, config_path: &Path, force: bool) -> Result<InstallReport> {
     let hooks_path = codex_hooks(root);
+    ensure_no_symlink(root, &hooks_path)?;
+    ensure_no_symlink(root, config_path)?;
+    let text = config::merge_codex_toml(&config::read_text(config_path)?, force)?;
+
     let mut hooks = config::read_json(&hooks_path)?;
     config::merge_codex_hooks(&mut hooks)?;
-    config::write_json(&hooks_path, &hooks)?;
-
-    let config_path = codex_config(root);
-    let mut text = fs::read_to_string(&config_path).unwrap_or_default();
-    text = config::merge_codex_toml(&text)?;
-    fs::write(&config_path, text)?;
+    config::write_json(root, &hooks_path, &hooks)?;
+    fs::write(config_path, text)?;
     Ok(InstallReport {
         client: Client::Codex,
-        config: config_path,
+        config: config_path.to_path_buf(),
         written: vec![hooks_path],
         notes: vec![
             "Codex requires explicit trust approval for hooks.json entries.".to_owned(),
@@ -229,6 +241,9 @@ pub fn status(root: &Path, client: Client) -> Result<StatusReport> {
                 configured,
                 version,
                 mcp_available: cfg!(feature = "mcp"),
+                rollback_available: paths::rollback_dir(root, &client.to_string())
+                    .join("meta.json")
+                    .exists(),
             })
         }
         Client::Codex => {
@@ -244,9 +259,12 @@ pub fn status(root: &Path, client: Client) -> Result<StatusReport> {
                     current: config::codex_hooks_configured(&hooks),
                 }],
                 config: config_path.clone(),
-                configured: text.contains(TOML_BEGIN),
+                configured: config::codex_toml_configured(&text),
                 version: None,
                 mcp_available: cfg!(feature = "mcp"),
+                rollback_available: paths::rollback_dir(root, &client.to_string())
+                    .join("meta.json")
+                    .exists(),
             })
         }
     }
@@ -258,14 +276,42 @@ fn hooks_path_exists(root: &Path) -> bool {
 
 /// Remove only the files and configuration entries this plugin owns.
 pub fn uninstall(root: &Path, client: Client) -> Result<UninstallReport> {
+    let _lock = transaction::InstallLock::acquire(root)?;
+    let rollback_dir = paths::rollback_dir(root, &client.to_string());
+    ensure_no_symlink(root, &rollback_dir)?;
+    let report = uninstall_inner(root, client)?;
+    match fs::remove_dir_all(rollback_dir) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(report)
+}
+
+/// Restore the state recorded before the last install, refusing if the
+/// installation changed since.
+pub fn rollback(root: &Path, client: Client) -> Result<transaction::RollbackReport> {
+    let _lock = transaction::InstallLock::acquire(root)?;
+    transaction::rollback(root, client)
+}
+
+fn uninstall_inner(root: &Path, client: Client) -> Result<UninstallReport> {
+    for path in paths::managed_files(root, client) {
+        ensure_no_symlink(root, &path)?;
+    }
     match client {
         Client::Opencode => {
             let directory = plugin_dir(root);
             let config_path = opencode_config(root)?;
+            ensure_no_symlink(root, &directory)?;
+            ensure_no_symlink(root, &config_path)?;
+            ensure_no_symlink(root, &config::backup_path(&config_path))?;
+            ownership::validate(&directory)?;
             let mut document = config::read_json(&config_path)?;
-            let changed = config::remove_opencode(&mut document);
+            let relative = config::relative_plugin_path(&config_path, &directory);
+            let changed = config::remove_opencode(&mut document, &relative);
             if changed {
-                config::write_json(&config_path, &document)?;
+                config::write_json(root, &config_path, &document)?;
             }
             let mut removed = Vec::new();
             for asset in OPENCODE_ASSETS {
@@ -290,13 +336,16 @@ pub fn uninstall(root: &Path, client: Client) -> Result<UninstallReport> {
         }
         Client::Codex => {
             let hooks_path = codex_hooks(root);
+            let config_path = codex_config(root);
+            ensure_no_symlink(root, &hooks_path)?;
+            ensure_no_symlink(root, &config_path)?;
+            ensure_no_symlink(root, &config::backup_path(&hooks_path))?;
+            let text = config::read_text(&config_path)?;
             let mut hooks = config::read_json(&hooks_path)?;
             let hooks_changed = config::remove_codex_hooks(&mut hooks);
             if hooks_changed {
-                config::write_json(&hooks_path, &hooks)?;
+                config::write_json(root, &hooks_path, &hooks)?;
             }
-            let config_path = codex_config(root);
-            let text = fs::read_to_string(&config_path).unwrap_or_default();
             let updated = config::remove_codex_toml(&text);
             let config_changed = updated != text;
             if config_changed {

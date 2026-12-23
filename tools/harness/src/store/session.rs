@@ -83,6 +83,18 @@ impl Harness {
         self.ensure_session(None)
     }
 
+    /// Agent identity carried by this handle, if one was selected.
+    pub fn agent_name(&self) -> Option<String> {
+        self.current_agent.borrow().clone()
+    }
+
+    /// Adopt an agent identity on a freshly opened handle without touching
+    /// project state. Used by long-lived adapters that reopen the store per
+    /// request and must keep the caller's session identity.
+    pub fn set_agent(&self, agent: Option<&str>) {
+        self.current_agent.replace(agent.map(str::to_owned));
+    }
+
     /// Current session id and agent name without creating, refreshing, or
     /// writing a session. Read-only callers (context assembly, status) must
     /// prefer this over [`Harness::ensure_session`].

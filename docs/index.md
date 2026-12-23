@@ -88,7 +88,8 @@ Repository-local policy and disclosure are in [AGENTS.md](../AGENTS.md) and
 - Linux sandbox enforcement is documented as container-verified; host-level
   runtime verification is not claimed ([security/threat-model.md](security/threat-model.md)).
 - The approved validator checks index presence, empty files, relative links,
-  directory links, and reachability, but not anchors (DA-V2).
+  directory links, Markdown heading anchors, and reachability; HTML
+  `id`/`name` anchors are not validated (DA-V2).
 - Dated research documents may lag the current source.
 - Evaluation records marked prepared or blocked are not verification; see
   [harness/agent-experiment.md](harness/agent-experiment.md) and
@@ -96,4 +97,4 @@ Repository-local policy and disclosure are in [AGENTS.md](../AGENTS.md) and
 
 ## Release
 
-- [Version policy](version-policy.md) - declared release line and pinning guidance; ecosystem version sources are under reconciliation.
+- [Version policy](version-policy.md) - authoritative release line (`0.2.1`, maintainer decision 2026-12-23) and pinning guidance.

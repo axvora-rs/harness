@@ -10,9 +10,10 @@
   "repository": "https://github.com/axvora-rs/harness",
   "license": "Apache-2.0",
   "keywords": ["axvora", "agent-plugin", "mcp", "opencode", "codex"],
-  "mcpServers": "./mcp.json",
-  "hooks": "./hooks/hooks.json",
   "extensions": {
+    "com.openai": {
+      "hooks": "./hooks/hooks.json"
+    },
     "org.axvora": {
       "id": "axvora.harness",
       "extensionSchema": "./schema/axvora-extension.schema.json",
