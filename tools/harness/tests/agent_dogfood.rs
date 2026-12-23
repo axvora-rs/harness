@@ -12,13 +12,18 @@ use std::process::Command;
 use serde_json::{Value, json};
 
 use axvora_harness::goal::{self, CreateRequest};
+use axvora_harness::model::HarnessConfigFile;
 use axvora_harness::store::{self, Harness};
 use axvora_harness::tasks;
 
 fn project() -> (tempfile::TempDir, Harness, String) {
     let directory = tempfile::tempdir().expect("tempdir");
     store::init(directory.path()).expect("init");
-    let mut config = Harness::open(directory.path()).expect("config").config;
+    // mcp_tools is additive on HarnessConfigFile (0.2.1); the reduced public
+    // HarnessConfig shape from 0.2.0 does not expose it.
+    let config_path = directory.path().join(".harness/config.toml");
+    let text = std::fs::read_to_string(&config_path).expect("read config");
+    let mut config: HarnessConfigFile = toml::from_str(&text).expect("parse config");
     config.mcp_tools.allow = [
         "axvora_goal_lease",
         "axvora_goal_checkpoint",
@@ -32,7 +37,7 @@ fn project() -> (tempfile::TempDir, Harness, String) {
     .map(str::to_owned)
     .to_vec();
     std::fs::write(
-        directory.path().join(".harness/config.toml"),
+        &config_path,
         toml::to_string_pretty(&config).expect("serialize config"),
     )
     .expect("grant test tools");
