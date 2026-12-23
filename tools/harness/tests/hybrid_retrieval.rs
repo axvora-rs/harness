@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use axvora_harness::context::doc_index::DocSection;
+use axvora_harness::context::embedding::{EmbeddingEntry, EmbeddingIndex};
 use axvora_harness::context::graph::GraphNode;
 use axvora_harness::context::{
     DocIndex, HybridRetriever, KnowledgeGraph, SemanticIndex, SemanticSymbol, SymbolKind,
@@ -193,6 +194,64 @@ fn graphify_callable_normalization_does_not_merge_ambiguous_nodes() {
         .find(|result| result.category == "code_function")
         .unwrap();
     close(symbol.rrf_score, 1.0 / 61.0);
+}
+
+#[test]
+fn embedding_rerank_promotes_semantic_match_without_adding_results() {
+    let semantic = SemanticIndex {
+        symbols: vec![
+            SemanticSymbol {
+                name: "Widget".into(),
+                ..symbol("src/cache.rs", 3)
+            },
+            SemanticSymbol {
+                name: "WidgetEngine".into(),
+                ..symbol("src/widget.rs", 9)
+            },
+        ],
+        ..Default::default()
+    };
+    let mut embedding = EmbeddingIndex::default();
+    for (source, title, line_start, vector) in [
+        ("src/cache.rs", "Widget", 3, vec![0.0, 1.0]),
+        ("src/widget.rs", "WidgetEngine", 9, vec![1.0, 0.0]),
+        ("src/engine.rs", "Engine", 5, vec![0.9, 0.1]),
+    ] {
+        embedding
+            .push(
+                EmbeddingEntry {
+                    source: source.into(),
+                    title: title.into(),
+                    line_start,
+                    fingerprint: format!("{source}:{line_start}"),
+                },
+                vector,
+            )
+            .expect("embedding push");
+    }
+    let query_vector = [1.0_f32, 0.0];
+
+    let base = HybridRetriever::new(Some(&semantic), None, None, None).query("Widget", 10);
+    assert_eq!(base[0].id, "sym:src/cache.rs:Widget");
+
+    let neutral = HybridRetriever::new(Some(&semantic), None, None, None)
+        .with_embedding(&embedding, &query_vector, 0.0)
+        .query("Widget", 10);
+    assert_eq!(
+        neutral.iter().map(|r| &r.id).collect::<Vec<_>>(),
+        base.iter().map(|r| &r.id).collect::<Vec<_>>()
+    );
+
+    let reranked = HybridRetriever::new(Some(&semantic), None, None, None)
+        .with_embedding(&embedding, &query_vector, 0.7)
+        .query("Widget", 10);
+    assert_eq!(reranked.len(), base.len() + 1);
+    assert_eq!(reranked[0].id, "sym:src/widget.rs:WidgetEngine");
+    assert!(
+        reranked
+            .iter()
+            .any(|r| r.id == "sem:src/engine.rs:Engine:5")
+    );
 }
 
 #[test]

@@ -10,6 +10,7 @@ pub mod budget;
 pub mod config;
 pub mod doc_index;
 pub mod doctor;
+pub mod embedding;
 pub mod freshness;
 pub mod graph;
 pub mod memory;
@@ -19,6 +20,7 @@ pub mod rtk;
 pub mod semantic;
 pub mod skills;
 pub mod task_context;
+pub mod text;
 
 use std::fs;
 use std::path::Path;
@@ -29,6 +31,10 @@ pub use budget::{BudgetCategory, BudgetTracker, estimate_tokens};
 pub use config::{ContextConfig, ContextProfile, RepoMapBudgets, load_config};
 pub use doc_index::{DocIndex, DocMatch, build_doc_index};
 pub use doctor::{ContextDoctorReport, run_doctor};
+pub use embedding::{
+    Embedder, EmbeddingIndex, build_embedding_index, embed_query, embedding_sources,
+    local_embedder, update_embedding_index,
+};
 pub use freshness::{FreshnessManifest, FreshnessReport, detect_dirty_files, update_manifest};
 pub use graph::{ImpactReport, KnowledgeGraph, NeighborResult};
 pub use memory::{MemoryEntry, MemoryScope, MemoryStore, compact_session};

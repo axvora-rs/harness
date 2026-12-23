@@ -10,6 +10,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::config::SkillsConfig;
+use crate::capability::Version;
 use crate::error::Result;
 use crate::model::Requirement;
 
@@ -22,6 +23,37 @@ pub struct SkillMetadata {
     pub path: String,
     pub activation_tags: Vec<String>,
     pub required_gates: Vec<String>,
+    /// AXVORA capability ids this skill teaches.
+    #[serde(default)]
+    pub capabilities: Vec<String>,
+    /// First AXVORA version the skill applies to.
+    #[serde(default)]
+    pub since: Option<String>,
+    /// First AXVORA version where the skill no longer applies.
+    #[serde(default)]
+    pub until: Option<String>,
+}
+
+impl SkillMetadata {
+    /// Whether the skill applies at `version` (always true when unversioned).
+    pub fn applies_at(&self, version: Option<Version>) -> bool {
+        let Some(version) = version else {
+            return true;
+        };
+        if let Some(since) = &self.since {
+            match Version::parse(since) {
+                Some(since) if version >= since => {}
+                _ => return false,
+            }
+        }
+        if let Some(until) = &self.until {
+            match Version::parse(until) {
+                Some(until) if version < until => {}
+                _ => return false,
+            }
+        }
+        true
+    }
 }
 
 /// Catalog of discovered skills with progressive disclosure capabilities.
@@ -78,6 +110,20 @@ impl SkillCatalog {
         requirement: &Requirement,
         max_active: usize,
     ) -> Vec<&SkillMetadata> {
+        self.route_for_task(requirement, &[], None, max_active)
+    }
+
+    /// Route skills using requirement tags, selected capabilities, and version.
+    ///
+    /// Skills with no `since`/`until` frontmatter apply to every version.
+    /// Version-bounded skills whose bounds do not parse are never selected.
+    pub fn route_for_task(
+        &self,
+        requirement: &Requirement,
+        capabilities: &[String],
+        version: Option<Version>,
+        max_active: usize,
+    ) -> Vec<&SkillMetadata> {
         let mut scored = Vec::new();
 
         for skill in self.skills.values() {
@@ -97,12 +143,19 @@ impl SkillCatalog {
                 }
             }
 
+            // Check matching capabilities
+            for capability in capabilities {
+                if skill.capabilities.iter().any(|known| known == capability) {
+                    score += 10;
+                }
+            }
+
             // Always include baseline engineering standards if code changes are involved
             if skill.id == "axvora-engineering-standards" {
                 score += 1;
             }
 
-            if score > 0 {
+            if score > 0 && skill.applies_at(version) {
                 scored.push((score, skill));
             }
         }
@@ -128,6 +181,9 @@ fn parse_skill_metadata(path: &Path, id: &str, rel_path: &str) -> Result<SkillMe
     let mut title = id.to_string();
     let mut description = String::new();
     let mut tags = Vec::new();
+    let mut capabilities = Vec::new();
+    let mut since = None;
+    let mut until = None;
 
     let mut in_frontmatter = false;
 
@@ -143,6 +199,17 @@ fn parse_skill_metadata(path: &Path, id: &str, rel_path: &str) -> Result<SkillMe
                 title = rest.trim().trim_matches('"').to_string();
             } else if let Some(rest) = trimmed.strip_prefix("description:") {
                 description = rest.trim().trim_matches('"').to_string();
+            } else if let Some(rest) = trimmed.strip_prefix("capabilities:") {
+                capabilities = rest
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+            } else if let Some(rest) = trimmed.strip_prefix("since:") {
+                since = Some(rest.trim().trim_matches('"').to_owned());
+            } else if let Some(rest) = trimmed.strip_prefix("until:") {
+                until = Some(rest.trim().trim_matches('"').to_owned());
             }
         } else if trimmed.starts_with("# ") && title == id {
             title = trimmed.trim_start_matches("# ").trim().to_string();
@@ -165,5 +232,8 @@ fn parse_skill_metadata(path: &Path, id: &str, rel_path: &str) -> Result<SkillMe
         path: rel_path.to_string(),
         activation_tags: tags,
         required_gates: Vec::new(),
+        capabilities,
+        since,
+        until,
     })
 }
