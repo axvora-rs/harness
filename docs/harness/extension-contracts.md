@@ -31,6 +31,15 @@ The policy engine remains authoritative for filesystem, network, process, and
 approval decisions. External responses and declarations are untrusted input.
 Fallback selection must be explicit, observable, and separately authorized.
 
+## Agent runtime contract
+
+`axvora_harness::agents::runtime::AgentRuntime` is the minimal executor
+contract: descriptor and health, optional native model/agent discovery,
+`plan` (validated, redacted structured arguments), and `launch` (a supervised
+`RunningExecution` with poll, wait, and cancel). Adapters that do not support a
+capability return an explicit error. OpenCode implements it in
+`agents/opencode_runtime.rs`. See [agent runtimes](agent-runtime.md).
+
 ## Boundary and evolution rules
 
 - Keep the core usable with `--no-default-features`; adapters are optional.

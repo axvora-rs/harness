@@ -27,6 +27,10 @@ entrypoint = "AGENTS.md"
 resume = "just harness-resume"
 ```
 
+Agent runtime, model alias, routing, and workflow sections (`[runtimes]`,
+`[models]`, `[routing]`, `[workflows]`) extend this same file; see
+[agent runtimes](agent-runtime.md) for the full schema and precedence.
+
 ## Behavior
 
 - Configuration is read when a harness command opens the repository. Restart the
