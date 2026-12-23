@@ -13,6 +13,8 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
+#[cfg(all(target_os = "linux", feature = "sandbox-landlock"))]
+use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
@@ -105,8 +107,55 @@ impl StdioPlugin {
         workdir: Option<&Path>,
         timeout: Duration,
     ) -> Result<Self, PluginError> {
+        // Linux Landlock denies all FS access once AccessFs is handled unless
+        // read rules are present. Empty CLI `--sandbox-read` must still allow
+        // executing the allowlisted program (system roots + program tree +
+        // workdir + absolute argument parents). macOS keeps broad reads.
+        let read_paths = {
+            #[cfg(all(target_os = "linux", feature = "sandbox-landlock"))]
+            {
+                let mut read_paths = policy.read_paths.clone();
+                for root in ["/usr", "/bin", "/lib", "/lib64", "/etc"] {
+                    let path = PathBuf::from(root);
+                    if path.is_dir() {
+                        read_paths.push(path);
+                    }
+                }
+                if let Some(resolved) = crate::plugin_policy::resolve_program(program) {
+                    if let Some(parent) = resolved.parent() {
+                        read_paths.push(parent.to_path_buf());
+                    }
+                }
+                if let Some(workdir) = workdir {
+                    if workdir.is_dir() {
+                        read_paths.push(workdir.to_path_buf());
+                    }
+                }
+                for arg in args {
+                    let arg_path = Path::new(arg);
+                    if arg_path.is_absolute() {
+                        if let Ok(canonical_arg) = arg_path.canonicalize() {
+                            if let Some(parent) = canonical_arg.parent() {
+                                read_paths.push(parent.to_path_buf());
+                            }
+                        } else if let Some(parent) = arg_path.parent() {
+                            if parent.is_dir() {
+                                read_paths.push(parent.to_path_buf());
+                            }
+                        }
+                    }
+                }
+                read_paths.sort();
+                read_paths.dedup();
+                read_paths
+            }
+            #[cfg(not(all(target_os = "linux", feature = "sandbox-landlock")))]
+            {
+                policy.read_paths.clone()
+            }
+        };
         let canonical = SandboxPolicy {
-            read_paths: crate::sandbox::canonicalize_paths(&policy.read_paths)
+            read_paths: crate::sandbox::canonicalize_paths(&read_paths)
                 .map_err(PluginError::Sandbox)?,
             write_paths: crate::sandbox::canonicalize_paths(&policy.write_paths)
                 .map_err(PluginError::Sandbox)?,

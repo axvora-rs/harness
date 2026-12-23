@@ -95,7 +95,7 @@ impl PluginPolicy {
 
 /// Resolve a program to a canonical path: absolute/relative paths via the
 /// filesystem, bare names via PATH. `None` when not found (fail closed).
-fn resolve_program(program: &Path) -> Option<PathBuf> {
+pub(crate) fn resolve_program(program: &Path) -> Option<PathBuf> {
     if program.components().count() > 1 || program.is_absolute() {
         return program.canonicalize().ok();
     }
