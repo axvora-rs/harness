@@ -18,11 +18,11 @@ coding agent (OpenCode / Codex)
                             learning, collaboration, evidence, policy
 ```
 
-- `plugins/axvora/plugin.json` is the shared Agent Plugins v1 manifest:
+- `tools/harness/plugins/axvora/plugin.json` is the shared Agent Plugins v1 manifest:
   identity, version, MCP server reference, hook reference, and the
   `org.axvora` extension namespace (client views, skills, lifecycle, security).
-- `plugins/axvora/mcp.json` declares the MCP server and
-  `plugins/axvora/hooks/hooks.json` the Codex lifecycle hooks.
+- `tools/harness/plugins/axvora/mcp.json` declares the MCP server and
+  `tools/harness/plugins/axvora/hooks/hooks.json` the Codex lifecycle hooks.
 - Client manifests are materialized from the manifest by `axvora-harness
   plugin install <client>`; there is no second plugin standard.
 - Hooks are advisory context only. They never authorize work, never approve
@@ -63,7 +63,7 @@ answered; tool failures are `isError` results, never server exits.
 
 ## OpenCode adapter
 
-`plugins/axvora/opencode/server.ts` uses the OpenCode V2 Promise plugin API
+`tools/harness/plugins/axvora/opencode/server.ts` uses the OpenCode V2 Promise plugin API
 (`@opencode/plugin`):
 
 | OpenCode hook | AXVORA event |
@@ -84,7 +84,7 @@ example `axvora-devops`).
 
 ## Codex adapter
 
-`plugins/axvora/hooks/hooks.json` declares command hooks for:
+`tools/harness/plugins/axvora/hooks/hooks.json` declares command hooks for:
 
 `SessionStart`, `UserPromptSubmit`, `PostToolUse` (async), `PreCompact`,
 `SubagentStart`, `SubagentStop`, `Stop`, and `SessionEnd`.
@@ -188,7 +188,7 @@ Run from the `harness` checkout:
 cargo fmt --all -- --check
 cargo clippy -p axvora-harness --features mcp --all-targets -- -D warnings
 cargo test -p axvora-harness --features mcp
-(cd plugins/axvora/opencode && bun test)
+(cd tools/harness/plugins/axvora/opencode && bun test)
 ```
 
 Measured evidence in this change:
