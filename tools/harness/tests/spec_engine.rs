@@ -198,8 +198,14 @@ security = ["Scope every query by tenant."]
     let registry = fs::read_to_string(root.join(".harness/requirements.toml")).expect("read");
     assert!(registry.contains("INV-001"));
     assert!(registry.contains("INV-002"));
+    // Capabilities are stored as SemVer-stable `capability:` tags on Requirement
+    // (no additive `capabilities` field on the 0.2.0 public shape).
     assert!(
-        registry.contains("capabilities = [\"tenancy\"]"),
+        registry.contains("capability:tenancy"),
+        "capabilities must survive apply: {registry}"
+    );
+    assert!(
+        registry.contains("capability:persistence"),
         "capabilities must survive apply: {registry}"
     );
 
