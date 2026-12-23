@@ -1,0 +1,61 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "axvora",
+  "version": "0.2.1",
+  "description": "Native engineering intelligence for coding agents working on AXVORA projects: workspace discovery, goal recovery, task-scoped context, skill and MCP routing, collaboration, learning, and verified handoff.",
+  "author": {
+    "name": "AXVORA"
+  },
+  "homepage": "https://github.com/axvora-rs/harness",
+  "repository": "https://github.com/axvora-rs/harness",
+  "license": "Apache-2.0",
+  "keywords": ["axvora", "agent-plugin", "mcp", "opencode", "codex"],
+  "mcpServers": "./mcp.json",
+  "hooks": "./hooks/hooks.json",
+  "extensions": {
+    "org.axvora": {
+      "id": "axvora.harness",
+      "extensionSchema": "./schema/axvora-extension.schema.json",
+      "skills": {
+        "source": "project",
+        "approved": ["axvora-devops"]
+      },
+      "continuation": {
+        "defaultAuthority": "external",
+        "description": "AXVORA never starts a second goal loop. When the host has a native goal loop, it owns continuation; otherwise the user runs axvora-harness goal explicitly."
+      },
+      "clients": {
+        "opencode": {
+          "entry": "opencode/server.ts",
+          "package": "opencode/package.json",
+          "pluginsDir": ".opencode/plugins/axvora",
+          "config": ".opencode/opencode.json"
+        },
+        "codex": {
+          "hooks": "hooks/hooks.json",
+          "hooksDir": ".codex",
+          "config": ".codex/config.toml"
+        }
+      },
+      "lifecycle": {
+        "codex": [
+          "SessionStart",
+          "UserPromptSubmit",
+          "PostToolUse",
+          "PreCompact",
+          "SubagentStart",
+          "SubagentStop",
+          "Stop",
+          "SessionEnd"
+        ],
+        "opencode": ["context", "compaction", "tool.execute.after", "experimental.idle"]
+      },
+      "security": {
+        "trust": "explicit",
+        "leastPrivilege": true,
+        "sandboxBoundary": false,
+        "notes": "Hooks are advisory context, not a security boundary. They never run a model, never touch the network, and never trust payload paths. Authorization and verification remain in the harness core."
+      }
+    }
+  }
+}

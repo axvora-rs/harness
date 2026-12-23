@@ -18,7 +18,10 @@ mod eco;
 mod goal;
 mod learn;
 mod lifecycle;
+#[cfg(feature = "mcp")]
+mod mcp;
 mod plugin;
+mod plugin_args;
 mod recipe;
 mod records;
 mod route;
@@ -96,6 +99,13 @@ pub fn run() -> Result<()> {
             },
             json,
         );
+    }
+
+    if let Command::Plugin {
+        command: PluginCommand::Hook { client, event },
+    } = command
+    {
+        return plugin::hook(&root, client, event);
     }
 
     if matches!(command, Command::Init) {

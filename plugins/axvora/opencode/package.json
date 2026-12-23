@@ -1,0 +1,17 @@
+{
+  "name": "@axvora/opencode-plugin",
+  "version": "0.2.1",
+  "private": true,
+  "type": "module",
+  "description": "Thin OpenCode adapter for the AXVORA Harness plugin.",
+  "main": "./server.ts",
+  "exports": {
+    ".": "./server.ts"
+  },
+  "scripts": {
+    "test": "bun test"
+  },
+  "peerDependencies": {
+    "@opencode/plugin": ">=2"
+  }
+}

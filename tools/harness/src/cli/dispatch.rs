@@ -14,7 +14,11 @@ pub(super) fn dispatch(h: &Harness, command: Command, json: bool) -> Result<()> 
         Command::Collab { command } => collab::collab_command(h, command, json),
         Command::Ecosystem { command } => eco::eco_command(h, command, json),
         Command::Goal { command } => goal::goal_command(h, command, json),
-        Command::Plugin { .. } => Ok(()),
+        Command::Plugin { command } => super::plugin::package_command(h.root(), command, json),
+        #[cfg(feature = "mcp")]
+        Command::Mcp {
+            command: super::McpCommand::Serve,
+        } => super::mcp::serve(h),
         Command::Status => lifecycle::status(h, json),
         Command::Sync => lifecycle::sync(h),
         Command::Next { task } => lifecycle::next(h, task),

@@ -30,11 +30,17 @@ pub mod inference;
 pub mod learning;
 #[cfg(feature = "mcp")]
 pub mod mcp;
+#[cfg(feature = "mcp")]
+pub mod mcp_harness_tools;
 #[cfg(feature = "mcp-http")]
 pub mod mcp_http;
+#[cfg(feature = "mcp")]
+pub mod mcp_server;
 pub mod model;
 mod model_id;
 pub mod opencode;
+pub mod plugin_hook;
+pub mod plugin_package;
 pub mod plugin_policy;
 pub mod plugin_stdio;
 pub mod recipe;
