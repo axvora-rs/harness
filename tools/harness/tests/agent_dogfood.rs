@@ -5,9 +5,9 @@
 //! identities (OpenCode then Codex) share one project, one goal, task leases,
 //! verification evidence, and a handoff without duplicate execution.
 
-use std::io::Write;
+use std::io::Cursor;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use serde_json::{Value, json};
 
@@ -97,33 +97,17 @@ fn mcp(root: &Path, agent: &str, calls: &[(&str, Value)]) -> Vec<Value> {
         );
         input.push('\n');
     }
-    let mut child = Command::new(env!("CARGO_BIN_EXE_axvora-harness"))
-        .args([
-            "--root",
-            &root.display().to_string(),
-            "--agent",
-            agent,
-            "mcp",
-            "serve",
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("spawn mcp server");
-    child
-        .stdin
-        .as_mut()
-        .expect("stdin")
-        .write_all(input.as_bytes())
-        .expect("write");
-    let output = child.wait_with_output().expect("wait");
-    assert!(
-        output.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let mut responses: Vec<(u64, Value)> = String::from_utf8_lossy(&output.stdout)
+    // Named identities are supplied by the trusted test host, never by MCP input.
+    let mut output = Vec::new();
+    axvora_harness::mcp_server::serve_stdio(
+        root,
+        Some(agent),
+        axvora_harness::mcp_server::manifest(),
+        Cursor::new(input),
+        &mut output,
+    )
+    .expect("serve");
+    let mut responses: Vec<(u64, Value)> = String::from_utf8_lossy(&output)
         .lines()
         .map(|line| serde_json::from_str::<Value>(line).expect("json line"))
         .filter_map(|response| {
@@ -136,6 +120,24 @@ fn mcp(root: &Path, agent: &str, calls: &[(&str, Value)]) -> Vec<Value> {
         .into_iter()
         .map(|(_, response)| response["result"]["structuredContent"].clone())
         .collect()
+}
+
+#[test]
+fn mcp_cli_cannot_claim_a_named_identity() {
+    let (directory, _harness, _goal) = project();
+    let before = std::fs::read(directory.path().join(".harness/state.json")).expect("state");
+    let result = Command::new(env!("CARGO_BIN_EXE_axvora-harness"))
+        .arg("--root")
+        .arg(directory.path())
+        .args(["--agent", "opencode", "mcp", "serve"])
+        .output()
+        .expect("run");
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("remove --agent"));
+    assert_eq!(
+        before,
+        std::fs::read(directory.path().join(".harness/state.json")).expect("state")
+    );
 }
 
 #[test]

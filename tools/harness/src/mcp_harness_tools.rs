@@ -52,7 +52,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "axvora_task_context",
-            "Assemble the bounded task context package (progressive disclosure: outline and token estimate).",
+            "Return bounded task context, its token estimate, and a truncation flag.",
             json!({
                 "task": { "type": "string" },
                 "profile": { "type": "string" }
@@ -210,7 +210,7 @@ fn workspace(h: &Harness, _arguments: &Value) -> Result<Value> {
         "harness_version": env!("CARGO_PKG_VERSION"),
         "session": identity.as_ref().map(|(session, _)| session.clone()),
         "agent": identity.as_ref().map(|(_, agent)| agent.clone()),
-        "active_task": snapshot.state.active_task,
+        "active_task": h.current_active_task(&snapshot),
         "sessions": snapshot.state.sessions.len(),
         "open_blockers": snapshot.open_blockers().count(),
         "goals": goals.iter().take(MAX_ITEMS).map(goal_summary).collect::<Vec<_>>(),
