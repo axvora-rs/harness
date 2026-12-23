@@ -50,6 +50,64 @@ impl std::fmt::Display for SandboxError {
 
 impl std::error::Error for SandboxError {}
 
+/// Expand CLI sandbox read paths for Linux Landlock.
+///
+/// Once `AccessFs` is handled, Landlock denies all FS access unless read rules
+/// exist. Empty `--sandbox-read` must still allow executing the allowlisted
+/// program, so system roots, the resolved program tree, the workdir, and
+/// absolute argument parents are merged in. Other platforms keep the caller's
+/// paths unchanged (macOS Seatbelt already permits broad reads).
+pub fn effective_read_paths(
+    policy_reads: &[PathBuf],
+    program: &std::path::Path,
+    args: &[&str],
+    workdir: Option<&std::path::Path>,
+) -> Vec<PathBuf> {
+    #[cfg(all(target_os = "linux", feature = "sandbox-landlock"))]
+    {
+        let mut read_paths = policy_reads.to_vec();
+        for root in ["/usr", "/bin", "/lib", "/lib64", "/etc"] {
+            let path = PathBuf::from(root);
+            if path.is_dir() {
+                read_paths.push(path);
+            }
+        }
+        if let Some(resolved) = crate::plugin_policy::resolve_program(program) {
+            if let Some(parent) = resolved.parent() {
+                read_paths.push(parent.to_path_buf());
+            }
+        }
+        if let Some(workdir) = workdir {
+            if workdir.is_dir() {
+                read_paths.push(workdir.to_path_buf());
+            }
+        }
+        for arg in args {
+            let arg_path = std::path::Path::new(arg);
+            if !arg_path.is_absolute() {
+                continue;
+            }
+            if let Ok(canonical_arg) = arg_path.canonicalize() {
+                if let Some(parent) = canonical_arg.parent() {
+                    read_paths.push(parent.to_path_buf());
+                }
+            } else if let Some(parent) = arg_path.parent() {
+                if parent.is_dir() {
+                    read_paths.push(parent.to_path_buf());
+                }
+            }
+        }
+        read_paths.sort();
+        read_paths.dedup();
+        read_paths
+    }
+    #[cfg(not(all(target_os = "linux", feature = "sandbox-landlock")))]
+    {
+        let _ = (program, args, workdir);
+        policy_reads.to_vec()
+    }
+}
+
 /// Canonicalize policy paths; any failure denies the spawn (fail closed).
 pub fn canonicalize_paths(paths: &[PathBuf]) -> Result<Vec<PathBuf>, SandboxError> {
     let mut out = Vec::with_capacity(paths.len());
