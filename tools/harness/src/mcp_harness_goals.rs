@@ -26,12 +26,13 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "axvora_goal_checkpoint",
-            "Record a durable checkpoint before handoff or compaction. Mutating.",
+            "Record a durable checkpoint with the current goal lease epoch. Mutating.",
             json!({
                 "id": { "type": "string" },
+                "epoch": { "type": "integer", "minimum": 1 },
                 "summary": { "type": "string" }
             }),
-            &["id", "summary"],
+            &["id", "epoch", "summary"],
         ),
     ]
 }
@@ -129,6 +130,10 @@ fn goal_checkpoint(root: &Path, agent: Option<&str>, arguments: &Value) -> Resul
         &h,
         required(arguments, "id")?,
         required(arguments, "summary")?,
+        arguments["epoch"]
+            .as_u64()
+            .filter(|epoch| *epoch > 0)
+            .ok_or_else(|| HarnessError::Usage("goal lease epoch is required".to_owned()))?,
     )?;
     Ok(json!({
         "id": checkpoint.id,

@@ -243,7 +243,13 @@ pub(super) fn goal_command(h: &Harness, command: GoalCommand, json: bool) -> Res
             Ok(())
         }
         Checkpoint { id, summary } => {
-            let checkpoint = goal::checkpoint(h, &id, &summary)?;
+            let epoch = goal::show(h, &id)?
+                .lease
+                .map(|lease| lease.epoch)
+                .ok_or_else(|| {
+                    HarnessError::Refused("acquire the goal lease before checkpointing".to_owned())
+                })?;
+            let checkpoint = goal::checkpoint(h, &id, &summary, epoch)?;
             println!("{} recorded", checkpoint.id);
             Ok(())
         }

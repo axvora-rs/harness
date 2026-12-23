@@ -154,17 +154,23 @@ fn opencode_then_codex_share_one_goal_without_duplicate_execution() {
             ("axvora_task_next", json!({})),
             ("axvora_goal_next", json!({ "id": goal_id })),
             ("axvora_goal_lease", json!({ "id": goal_id })),
-            (
-                "axvora_goal_checkpoint",
-                json!({ "id": goal_id, "summary": "opencode claimed first task" }),
-            ),
         ],
     );
     assert_eq!(first[0]["goals"][0]["id"], goal_id);
     let claimed_by_opencode = first[2]["task"].as_str().expect("claimed").to_owned();
     assert!(first[3]["ready_task"]["id"] != claimed_by_opencode.as_str());
     assert_eq!(first[4]["action"], "acquire");
-    assert_eq!(first[5]["summary"], "opencode claimed first task");
+    let checkpoint = mcp(
+        root,
+        "opencode",
+        &[(
+            "axvora_goal_checkpoint",
+            json!({
+                "id": goal_id, "epoch": first[4]["epoch"], "summary": "opencode claimed first task"
+            }),
+        )],
+    );
+    assert_eq!(checkpoint[0]["summary"], "opencode claimed first task");
 
     let spoof = mcp(
         root,
@@ -177,6 +183,10 @@ fn opencode_then_codex_share_one_goal_without_duplicate_execution() {
             (
                 "axvora_task_release",
                 json!({ "task": claimed_by_opencode, "epoch": first[2]["epoch"] }),
+            ),
+            (
+                "axvora_goal_checkpoint",
+                json!({ "id": goal_id, "epoch": first[4]["epoch"], "summary": "spoof" }),
             ),
         ],
     );
@@ -194,6 +204,7 @@ fn opencode_then_codex_share_one_goal_without_duplicate_execution() {
         "{}",
         spoof[1]
     );
+    assert!(spoof[2]["error"].is_string(), "{}", spoof[2]);
 
     let implemented = mcp(
         root,
