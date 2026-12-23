@@ -60,7 +60,7 @@ From `harness/tools/harness` unless noted:
 | `cargo audit` (from `harness/`) | PASS: 119 locked dependencies |
 | `cargo machete` | PASS: no unused dependencies |
 | `just source-guard` (ecosystem root) | PASS |
-| `just security` (ecosystem root) | **BLOCKED**: `axvora` requires `axvora-ai` feature `memory-privacy`, which that crate does not expose. Unrelated to the harness learning subsystem. |
+| `just security` (ecosystem root) | **PASS** after root-cause fix: `cargo metadata` now runs inside the checkout so Cargo discovers the ecosystem patches, and the stale `axvora/Cargo.lock` entry was regenerated. |
 | `cargo udeps` | **NOT VERIFIED**: the pinned stable toolchain rejects `-Z binary-dep-depinfo`; `cargo machete` is the available substitute. |
 
 ## Local benchmark (debug build)
@@ -71,17 +71,17 @@ experiences and 200 artifacts.
 
 | Measurement | Result |
 | --- | --- |
-| Record 100 experiences | 5.62 s (~56 ms each, dominated by fsync and session state) |
-| Batch insert 200 artifacts | 15.0 ms |
-| 100 recalls over 200 artifacts | 818 ms (MRR 1.000) |
-| Curator over 200 artifacts | 168 ms |
-| Pack export 200 artifacts | 52.9 ms |
-| Pack validate | 35.0 ms |
-| Pack import 200 artifacts | 65.7 ms |
+| Record 100 experiences | ~6.1 s typical (~61 ms each; 5.6-13.9 s observed under shared-machine load) |
+| Batch insert 200 artifacts | 16-26 ms |
+| 100 recalls over 200 artifacts | ~814 ms (MRR 1.000) |
+| Curator over 200 artifacts | 166-183 ms |
+| Pack export 200 artifacts | 53-61 ms |
+| Pack validate | 36-37 ms |
+| Pack import 200 artifacts | 66-70 ms |
 | Context metadata for 5 hits | 115 tokens (115 tokens of full content in this short-content fixture: no savings here) |
-| Lock contention: 12 sequential vs 12 concurrent records | 731 ms vs 707 ms (serialized, no extra penalty) |
+| Lock contention: 12 sequential vs 12 concurrent records | ~0.73 s sequential; ~0.71-1.54 s concurrent (serialized, no lost updates) |
 | Storage growth | 1.15 MB |
-| RSS (test process) | 5.36 MB -> 10.46 MB |
+| RSS (test process) | ~5.5 MB -> ~11.4 MB |
 
 These are debug-build engineering measurements, not productivity measurements.
 
@@ -106,5 +106,6 @@ improvement remains **UNVERIFIED**.
 4. Two crash windows remain (skill file vs artifact update; pack artifacts vs
    ledger append). They cannot activate unapproved knowledge.
 5. Real A/B/C productivity evaluation is blocked on agent runtime and budget.
-6. The ecosystem-wide `just security` gate is blocked by an unrelated
-   `axvora-ai` feature mismatch.
+6. Resolved: the ecosystem-wide `just security` gate now passes. The
+   `axvora-ai` feature mismatch was a symptom of running `cargo metadata` from
+   a temporary directory (no patch discovery) against a stale lockfile.
