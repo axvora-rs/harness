@@ -35,3 +35,9 @@
 **/.harness/context/metrics/
 **/.harness/context/evaluations/
 **/.harness/opencode/
+**/.harness/agents/
+**/.harness/learning/
+**/.harness/*.bak
+**/.harness/*.tmp.*
+__pycache__/
+*.pyc
