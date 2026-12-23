@@ -1,0 +1,33 @@
+[package]
+name = "contract-hub"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "Apache-2.0"
+description = "AXVORA reference application: tenant-scoped customer and contract management."
+
+[workspace]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+axvora-api = "=0.0.1"
+axvora-authz = "=0.0.1"
+axvora-core = "=0.0.1"
+axvora-observability = { version = "=0.0.1", features = ["logging"] }
+axvora-tenancy = "=0.0.1"
+axum = "0.8"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal"] }
+tracing = "0.1"
+
+[dev-dependencies]
+http-body-util = "0.1"
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }
+
+[lints]
+workspace = true

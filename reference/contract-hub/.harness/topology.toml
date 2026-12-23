@@ -1,0 +1,121 @@
+schema = 1
+name = "contract-hub"
+deployment = "modular_monolith"
+
+[[services]]
+id = "app"
+deployment = "modular"
+
+[[modules]]
+id = "customer-domain"
+layer = "domain"
+service = "app"
+owns = ["customer"]
+
+[[modules]]
+id = "contract-domain"
+layer = "domain"
+service = "app"
+owns = ["contract"]
+
+[[modules]]
+id = "contract-application"
+layer = "application"
+service = "app"
+depends_on = ["customer-domain", "contract-domain"]
+
+[[modules]]
+id = "memory-store"
+layer = "adapter"
+service = "app"
+
+[[modules]]
+id = "memory-events"
+layer = "adapter"
+service = "app"
+
+[[modules]]
+id = "sqlite-store"
+layer = "adapter"
+service = "app"
+
+[[modules]]
+id = "http-api"
+layer = "adapter"
+service = "app"
+
+[[modules]]
+id = "rbac-access"
+layer = "adapter"
+service = "app"
+
+[[modules]]
+id = "observability"
+layer = "adapter"
+service = "app"
+
+[[contracts]]
+id = "CustomerRepository"
+owner = "contract-application"
+consumers = ["memory-store", "sqlite-store"]
+transport = "in_process"
+
+[[contracts]]
+id = "ContractRepository"
+owner = "contract-application"
+consumers = ["memory-store", "sqlite-store"]
+transport = "in_process"
+
+[[contracts]]
+id = "AccessControl"
+owner = "contract-application"
+consumers = ["rbac-access"]
+transport = "in_process"
+
+[[contracts]]
+id = "EventPublisher"
+owner = "contract-application"
+consumers = ["memory-events", "sqlite-store"]
+transport = "in_process"
+
+[[adapters]]
+id = "customers"
+module = "memory-store"
+provider = "in_memory"
+implements = ["CustomerRepository"]
+
+[[adapters]]
+id = "contracts"
+module = "memory-store"
+provider = "in_memory"
+implements = ["ContractRepository"]
+
+[[adapters]]
+id = "rbac"
+module = "rbac-access"
+provider = "axvora-authz"
+implements = ["AccessControl"]
+
+[[adapters]]
+id = "events"
+module = "memory-events"
+provider = "in_process"
+implements = ["EventPublisher"]
+
+[[adapters]]
+id = "sqlite-customers"
+module = "sqlite-store"
+provider = "sqlite"
+implements = ["CustomerRepository"]
+
+[[adapters]]
+id = "sqlite-contracts"
+module = "sqlite-store"
+provider = "sqlite"
+implements = ["ContractRepository"]
+
+[[adapters]]
+id = "sqlite-events"
+module = "sqlite-store"
+provider = "sqlite"
+implements = ["EventPublisher"]

@@ -1,0 +1,21 @@
+schema = 1
+
+[[recipes]]
+id = "tenant-guard"
+title = "Tenant guard module"
+summary = "A tenant-scoped guard with executable isolation tests."
+since = "0.0.1"
+capabilities = ["tenancy"]
+skills = ["axvora-tenancy-guard"]
+gates = ["fmt", "test"]
+architecture = [
+    "Guard sits at the application boundary; persistence stays behind ports.",
+    "Domain code never depends on a storage provider.",
+]
+security = [
+    "Reject cross-tenant records before returning or mutating.",
+    "Never infer the tenant from mutable request data.",
+]
+config = ["AXVORA_TENANT_MODE"]
+template_dir = "recipes/tenant-guard"
+acceptance = ["cargo test --manifest-path generated/tenant-guard/Cargo.toml --quiet"]

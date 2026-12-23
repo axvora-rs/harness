@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "revision": 69,
+  "registry_hash": "d5a118de56777bc5354b5ec7e745908ef2ba46c79e5e6e05310d66a5184a5c35",
+  "registry_ids": [
+    "CH-001",
+    "CH-002",
+    "CH-003",
+    "CH-004",
+    "CH-005",
+    "CH-006",
+    "CH-007",
+    "CH-008",
+    "CH-009"
+  ],
+  "registry_entries": {
+    "CH-001": "d821eb3cc28f3c543432a9bd8633f2e8683ac5268088d8caa5f3927823adfe0f",
+    "CH-002": "92ec9b3a1c383efe53308a188794c6ad1e49a505eaebf60b37352e5a88ce21bc",
+    "CH-003": "1fffe50739b15a3ae35654c493867b64703bfbdc9498239f9828b81cbe31dc12",
+    "CH-004": "51477e217e2bf39175a1db6a40ec9a3cda3d23a12c0e6db4808244a5974e58ce",
+    "CH-005": "dee20c0868b8241c506e978b9fb010d1d9e2f147537d38835545d1765db3118a",
+    "CH-006": "adb66744cf157c86295fa83b499669c4d025a55ce92fa5da1b423a4fbec81342",
+    "CH-007": "8f6417c3aa6020828630f0d6131fb94ee62a5f40b06d7e3fb5abe706b970e6e5",
+    "CH-008": "d66b31a8c3377c9ae8e5de2ce814e88296416eb884779e5b410a2b2afc1f5145",
+    "CH-009": "707362b83c141308cf3deba96d43484c58f6bcc91a80b8bb5525419537365b9a"
+  },
+  "session": {
+    "id": "S-20261223T00093938074Z",
+    "agent": "default",
+    "started_at": "2026-12-23T00:09:39Z",
+    "last_seen": "2026-12-23T00:09:39Z"
+  },
+  "sessions": {
+    "default": {
+      "id": "S-20261223T00093938074Z",
+      "agent": "default",
+      "started_at": "2026-12-23T00:09:39Z",
+      "last_seen": "2026-12-23T00:10:56Z"
+    }
+  },
+  "active_task": null,
+  "active_tasks": {},
+  "tasks_completed_this_session": 0,
+  "completed_by_session": {
+    "S-20261223T000619778015Z": 3,
+    "S-20261223T00093938074Z": 0
+  },
+  "last_command": "handoff",
+  "collaboration": {
+    "schema": 1,
+    "next_sequence": 0,
+    "records": [],
+    "intents": [],
+    "updated_at": ""
+  },
+  "updated_at": "2026-12-23T00:17:38Z"
+}

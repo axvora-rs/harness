@@ -1,0 +1,41 @@
+schema = 1
+
+[[capabilities]]
+id = "tenancy"
+title = "Multi-tenancy and isolation"
+summary = "Tenant identifiers, scoped records, and isolation guards."
+since = "0.0.1"
+tags = ["tenancy", "security"]
+crates = ["axvora-tenancy"]
+contracts = ["TenantContext", "TenantScoped", "ensure_tenant"]
+requirements = ["CH-001", "CH-002", "CH-004"]
+
+[[capabilities]]
+id = "authorization"
+title = "Deny-by-default authorization"
+summary = "Subjects, resources, permissions, and RBAC policies."
+since = "0.0.1"
+tags = ["auth", "security"]
+crates = ["axvora-authz"]
+contracts = ["RbacPolicy", "AuthorizationRequest", "Permission", "ensure_same_tenant"]
+requirements = ["CH-002", "CH-003", "CH-004"]
+
+[[capabilities]]
+id = "observability"
+title = "Health and metrics"
+summary = "Readiness/liveness aggregation and Prometheus text metrics."
+since = "0.0.1"
+tags = ["observability", "health"]
+crates = ["axvora-observability"]
+contracts = ["HealthRegistry", "HealthReport", "Metrics"]
+requirements = ["CH-007"]
+
+[[capabilities]]
+id = "service-identity"
+title = "Service identity"
+summary = "Stable, validated service identifiers."
+since = "0.0.1"
+tags = ["core", "observability"]
+crates = ["axvora-core"]
+contracts = ["ServiceId"]
+requirements = ["CH-007"]

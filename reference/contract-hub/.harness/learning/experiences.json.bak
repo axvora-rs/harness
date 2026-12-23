@@ -1,0 +1,292 @@
+{
+  "schema": 1,
+  "revision": 4,
+  "updated_at": "2026-12-23T00:09:22Z",
+  "experiences": [
+    {
+      "schema": 1,
+      "id": "EXP-20261223000647-9b8f61fd",
+      "kind": "task_completed",
+      "created_at": "2026-12-23T00:06:47Z",
+      "source_task": "T-CH-003",
+      "session": "S-20261223T000619778015Z",
+      "repository_revision": "0ec9a8343c6b87e6517ccceec599643b224be7e9",
+      "axvora_version": "0.1.0",
+      "scope": {
+        "kind": "project",
+        "project": "AXVORA"
+      },
+      "applicability": {
+        "capability_ids": [],
+        "tags": [],
+        "axvora_versions": [],
+        "languages": [],
+        "features": [],
+        "paths": [],
+        "notes": ""
+      },
+      "business_requirement": "CH-003",
+      "summary": "Verified task T-CH-003: Authentication and authorization",
+      "selected_capabilities": [
+        "authorization",
+        "tenancy"
+      ],
+      "implementation": {
+        "decisions": [],
+        "api_usage": [],
+        "successful_patterns": [],
+        "failed_approaches": [],
+        "error_classifications": [],
+        "verified_fixes": [],
+        "test_results": [
+          {
+            "name": "test",
+            "status": "pass",
+            "evidence_id": "EV-20261223T000646Z-fmt"
+          }
+        ],
+        "architecture_decisions": [],
+        "performance_measurements": [],
+        "manual_corrections": []
+      },
+      "evidence_ids": [
+        "EV-20261223T000646Z-fmt",
+        "EV-20261223T000647Z-clippy",
+        "EV-20261223T000647Z-test"
+      ],
+      "validation": {
+        "compilation": true,
+        "tests": true,
+        "security": null,
+        "architecture": null,
+        "gate_ids": [
+          "clippy",
+          "fmt",
+          "test"
+        ],
+        "notes": []
+      },
+      "state": "OBSERVED",
+      "fingerprint": "9b8f61fd70585751740f74eb6448ea86bd7c2be768f50d13a767c2440df9973b",
+      "tokens": {
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "redaction": {
+        "redacted_fields": 0,
+        "truncated_fields": 0,
+        "dropped_chars": 0
+      }
+    },
+    {
+      "schema": 1,
+      "id": "EXP-20261223000715-af791f15",
+      "kind": "task_completed",
+      "created_at": "2026-12-23T00:07:15Z",
+      "source_task": "T-CH-003",
+      "session": "S-20261223T000619778015Z",
+      "repository_revision": "0ec9a8343c6b87e6517ccceec599643b224be7e9",
+      "axvora_version": "0.1.0",
+      "scope": {
+        "kind": "project",
+        "project": "AXVORA"
+      },
+      "applicability": {
+        "capability_ids": [],
+        "tags": [],
+        "axvora_versions": [],
+        "languages": [],
+        "features": [],
+        "paths": [],
+        "notes": ""
+      },
+      "business_requirement": "CH-003",
+      "summary": "Verified CH-003 through the enforced Harness lifecycle: next -> context task bundle -> task complete -> review --pass -> verify; fmt/test/clippy produced integration-level evidence and the requirement became VERIFIED.",
+      "selected_capabilities": [
+        "authorization",
+        "tenancy"
+      ],
+      "implementation": {
+        "decisions": [],
+        "api_usage": [],
+        "successful_patterns": [],
+        "failed_approaches": [],
+        "error_classifications": [],
+        "verified_fixes": [],
+        "test_results": [],
+        "architecture_decisions": [],
+        "performance_measurements": [],
+        "manual_corrections": []
+      },
+      "evidence_ids": [],
+      "validation": {
+        "compilation": null,
+        "tests": null,
+        "security": null,
+        "architecture": null,
+        "gate_ids": [],
+        "notes": []
+      },
+      "state": "OBSERVED",
+      "fingerprint": "af791f15439af000960dd216829c590f4460d69fc774bfbedf429a26cc1663fc",
+      "tokens": {
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "redaction": {
+        "redacted_fields": 0,
+        "truncated_fields": 0,
+        "dropped_chars": 0
+      }
+    },
+    {
+      "schema": 1,
+      "id": "EXP-20261223000912-8c558533",
+      "kind": "task_completed",
+      "created_at": "2026-12-23T00:09:12Z",
+      "source_task": "T-CH-009",
+      "session": "S-20261223T000619778015Z",
+      "repository_revision": "0ec9a8343c6b87e6517ccceec599643b224be7e9",
+      "axvora_version": "0.1.0",
+      "scope": {
+        "kind": "project",
+        "project": "AXVORA"
+      },
+      "applicability": {
+        "capability_ids": [],
+        "tags": [],
+        "axvora_versions": [],
+        "languages": [],
+        "features": [],
+        "paths": [],
+        "notes": ""
+      },
+      "business_requirement": "CH-009",
+      "summary": "Verified task T-CH-009: Contract activation",
+      "selected_capabilities": [
+        "authorization"
+      ],
+      "implementation": {
+        "decisions": [],
+        "api_usage": [],
+        "successful_patterns": [],
+        "failed_approaches": [],
+        "error_classifications": [],
+        "verified_fixes": [],
+        "test_results": [
+          {
+            "name": "test",
+            "status": "pass",
+            "evidence_id": "EV-20261223T000911Z-fmt"
+          }
+        ],
+        "architecture_decisions": [],
+        "performance_measurements": [],
+        "manual_corrections": []
+      },
+      "evidence_ids": [
+        "EV-20261223T000911Z-fmt",
+        "EV-20261223T000912Z-clippy",
+        "EV-20261223T000912Z-test"
+      ],
+      "validation": {
+        "compilation": true,
+        "tests": true,
+        "security": null,
+        "architecture": null,
+        "gate_ids": [
+          "clippy",
+          "fmt",
+          "test"
+        ],
+        "notes": []
+      },
+      "state": "OBSERVED",
+      "fingerprint": "8c558533952c25d5737968ec668413105b81cf16e83ccd5968249baf0e636455",
+      "tokens": {
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "redaction": {
+        "redacted_fields": 0,
+        "truncated_fields": 0,
+        "dropped_chars": 0
+      }
+    },
+    {
+      "schema": 1,
+      "id": "EXP-20261223000922-d77c851a",
+      "kind": "task_completed",
+      "created_at": "2026-12-23T00:09:22Z",
+      "source_task": "T-CH-003",
+      "session": "S-20261223T000619778015Z",
+      "repository_revision": "0ec9a8343c6b87e6517ccceec599643b224be7e9",
+      "axvora_version": "0.1.0",
+      "scope": {
+        "kind": "project",
+        "project": "AXVORA"
+      },
+      "applicability": {
+        "capability_ids": [],
+        "tags": [],
+        "axvora_versions": [],
+        "languages": [],
+        "features": [],
+        "paths": [],
+        "notes": ""
+      },
+      "business_requirement": "CH-003",
+      "summary": "Verified task T-CH-003: Authentication and authorization",
+      "selected_capabilities": [
+        "authorization",
+        "tenancy"
+      ],
+      "implementation": {
+        "decisions": [],
+        "api_usage": [],
+        "successful_patterns": [],
+        "failed_approaches": [],
+        "error_classifications": [],
+        "verified_fixes": [],
+        "test_results": [
+          {
+            "name": "test",
+            "status": "pass",
+            "evidence_id": "EV-20261223T000921Z-fmt"
+          }
+        ],
+        "architecture_decisions": [],
+        "performance_measurements": [],
+        "manual_corrections": []
+      },
+      "evidence_ids": [
+        "EV-20261223T000921Z-clippy",
+        "EV-20261223T000921Z-fmt",
+        "EV-20261223T000921Z-test"
+      ],
+      "validation": {
+        "compilation": true,
+        "tests": true,
+        "security": null,
+        "architecture": null,
+        "gate_ids": [
+          "clippy",
+          "fmt",
+          "test"
+        ],
+        "notes": []
+      },
+      "state": "OBSERVED",
+      "fingerprint": "d77c851a36d92e6a6bd4e67a9b8a42daf22c90b5fce633ec3fe2ddcc2a7ad742",
+      "tokens": {
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "redaction": {
+        "redacted_fields": 0,
+        "truncated_fields": 0,
+        "dropped_chars": 0
+      }
+    }
+  ]
+}

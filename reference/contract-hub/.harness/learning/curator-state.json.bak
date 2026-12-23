@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "last_run_at": "2026-12-23T00:07:15Z",
+  "run_count": 1,
+  "paused": false,
+  "last_summary": "checked=0 merged=0 conflicts=0 contradictions=0 stale=0 ineffective=0 unused=0 quarantined=0 archived=0 pruned=0",
+  "current_axvora_version": "0.1.0"
+}

@@ -1,0 +1,141 @@
+schema = 1
+name = "contract-hub-independent"
+deployment = "independent_services"
+
+[[services]]
+id = "contracts"
+deployment = "independent"
+
+[[services]]
+id = "identity"
+deployment = "independent"
+
+[[services]]
+id = "platform"
+deployment = "independent"
+
+[[modules]]
+id = "customer-domain"
+layer = "domain"
+service = "contracts"
+owns = ["customer"]
+
+[[modules]]
+id = "contract-domain"
+layer = "domain"
+service = "contracts"
+owns = ["contract"]
+
+[[modules]]
+id = "contract-application"
+layer = "application"
+service = "contracts"
+depends_on = ["customer-domain", "contract-domain"]
+
+[[modules]]
+id = "memory-store"
+layer = "adapter"
+service = "contracts"
+
+[[modules]]
+id = "memory-events"
+layer = "adapter"
+service = "contracts"
+
+[[modules]]
+id = "sqlite-store"
+layer = "adapter"
+service = "contracts"
+
+[[modules]]
+id = "http-api"
+layer = "adapter"
+service = "contracts"
+
+[[modules]]
+id = "rbac-access"
+layer = "adapter"
+service = "identity"
+
+[[modules]]
+id = "observability"
+layer = "adapter"
+service = "platform"
+
+[[contracts]]
+id = "CustomerRepository"
+owner = "contract-application"
+consumers = ["memory-store", "sqlite-store"]
+transport = "in_process"
+
+[[contracts]]
+id = "ContractRepository"
+owner = "contract-application"
+consumers = ["memory-store", "sqlite-store"]
+transport = "in_process"
+
+[[contracts]]
+id = "EventPublisher"
+owner = "contract-application"
+consumers = ["memory-events", "sqlite-store"]
+transport = "in_process"
+
+[[contracts]]
+id = "AccessControl"
+owner = "rbac-access"
+consumers = ["contract-application"]
+transport = "http"
+
+[[contracts]]
+id = "MetricsPort"
+owner = "observability"
+consumers = ["contract-application"]
+transport = "http"
+
+[[adapters]]
+id = "customers"
+module = "memory-store"
+provider = "in_memory"
+implements = ["CustomerRepository"]
+
+[[adapters]]
+id = "contracts"
+module = "memory-store"
+provider = "in_memory"
+implements = ["ContractRepository"]
+
+[[adapters]]
+id = "events"
+module = "memory-events"
+provider = "in_process"
+implements = ["EventPublisher"]
+
+[[adapters]]
+id = "rbac"
+module = "rbac-access"
+provider = "axvora-authz"
+implements = ["AccessControl"]
+
+[[adapters]]
+id = "metrics"
+module = "observability"
+provider = "axvora-observability"
+implements = ["MetricsPort"]
+
+[[adapters]]
+id = "sqlite-customers"
+module = "sqlite-store"
+provider = "sqlite"
+implements = ["CustomerRepository"]
+
+[[adapters]]
+id = "sqlite-contracts"
+module = "sqlite-store"
+provider = "sqlite"
+implements = ["ContractRepository"]
+
+[[adapters]]
+id = "sqlite-events"
+module = "sqlite-store"
+provider = "sqlite"
+implements = ["EventPublisher"]
