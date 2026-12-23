@@ -65,6 +65,7 @@ impl<'a> HarnessServer<'a> {
                 let tools: Vec<&Value> = mcp_access::catalog()
                     .iter()
                     .filter(|tool| access.permits(mcp_access::name(tool)))
+                    .filter(|tool| self.bound() || is_builtin(mcp_access::name(tool)))
                     .collect();
                 json!({"jsonrpc": "2.0", "id": id, "result": {"tools": tools}}).to_string()
             }
@@ -95,7 +96,14 @@ impl<'a> HarnessServer<'a> {
         {
             return Some(tool_result(&id, json!({"error": error.to_string()}), true));
         }
-        if matches!(name, "axvora_echo" | "axvora_capabilities") {
+        if !self.bound() && !is_builtin(name) {
+            return Some(tool_result(
+                &id,
+                json!({"error": "workspace is not bound; initialize the project and run `axvora-harness plugin install codex` in it"}),
+                true,
+            ));
+        }
+        if is_builtin(name) {
             return handle_mcp_message(&request.to_string(), &self.manifest);
         }
         let result = self.execute(name, &arguments);
@@ -103,6 +111,10 @@ impl<'a> HarnessServer<'a> {
             Ok(value) => tool_result(&id, value, false),
             Err(error) => tool_result(&id, json!({ "error": error.to_string() }), true),
         })
+    }
+
+    fn bound(&self) -> bool {
+        self.root.join(".harness/config.toml").is_file()
     }
 
     fn execute(&self, name: &str, arguments: &Value) -> Result<Value> {
@@ -114,6 +126,10 @@ impl<'a> HarnessServer<'a> {
         crate::mcp_harness_tools::call(self.root, self.agent, name, arguments)
             .ok_or_else(|| HarnessError::Usage("unknown harness tool".to_owned()))?
     }
+}
+
+fn is_builtin(name: &str) -> bool {
+    matches!(name, "axvora_echo" | "axvora_capabilities")
 }
 
 fn tool_result(id: &Value, structured: Value, is_error: bool) -> String {
@@ -227,9 +243,11 @@ mod tests {
     use std::io::Cursor;
 
     fn run(input: &str) -> Vec<String> {
+        let project = tempfile::tempdir().expect("temporary project");
+        crate::store::init(project.path()).expect("initialize project");
         let mut output = Vec::new();
         serve_stdio(
-            Path::new("."),
+            project.path(),
             None,
             manifest(),
             Cursor::new(input.as_bytes()),
@@ -241,6 +259,30 @@ mod tests {
             .lines()
             .map(str::to_owned)
             .collect()
+    }
+
+    #[test]
+    fn unbound_server_only_exposes_diagnostics_without_writing() {
+        let project = tempfile::tempdir().expect("temporary directory");
+        let server = HarnessServer::new(project.path(), None, manifest());
+        let list: Value = serde_json::from_str(
+            &server
+                .handle(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)
+                .expect("list"),
+        )
+        .expect("json");
+        let tools = list["result"]["tools"].as_array().expect("tools");
+        assert_eq!(tools.len(), 2);
+        let call: Value = serde_json::from_str(
+            &server.handle(r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"axvora_workspace"}}"#).expect("call"),
+        ).expect("json");
+        assert_eq!(call["result"]["isError"], true);
+        assert_eq!(
+            std::fs::read_dir(project.path())
+                .expect("directory")
+                .count(),
+            0
+        );
     }
 
     #[test]

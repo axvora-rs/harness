@@ -143,7 +143,10 @@ Two Codex paths are supported and kept separate:
 - **Portable package:** the Agent Plugins directory under
   `tools/harness/plugins/axvora` can be published through a marketplace and
   installed with `codex plugin add axvora@<marketplace>` (verified with Codex
-  0.179.0).
+  0.179.0). Codex starts its MCP process in the installed plugin directory.
+  That server exposes only diagnostics until a project is explicitly installed;
+  run `axvora-harness init` and `axvora-harness plugin install codex` in the
+  project to register its bound server. Review duplicate hooks if using both paths.
 - **Local developer hooks:** `axvora-harness plugin install codex` merges the
   same hook document into `.codex/hooks.json` and adds the MCP server to
   `.codex/config.toml` for the current project.
