@@ -65,6 +65,13 @@ pub fn run() -> Result<()> {
         None => std::env::current_dir()?,
     };
 
+    #[cfg(feature = "mcp")]
+    if agent.is_some() && matches!(command, Command::Mcp { .. }) {
+        return Err(HarnessError::Refused(
+            "MCP assigns a private session identity; remove --agent".to_owned(),
+        ));
+    }
+
     // Plugin negotiation is stateless admission+negotiation; it must not
     // depend on (or mutate) project harness state.
     if let Command::Plugin {
