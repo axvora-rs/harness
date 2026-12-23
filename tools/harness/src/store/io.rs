@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 
 use crate::error::{HarnessError, Result};
 
-pub(super) fn backup_path(path: &Path) -> PathBuf {
+pub(crate) fn backup_path(path: &Path) -> PathBuf {
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -16,7 +16,7 @@ pub(super) fn backup_path(path: &Path) -> PathBuf {
     path.with_file_name(format!("{name}.bak"))
 }
 
-pub(super) fn parse_json_file<T: DeserializeOwned>(path: &Path) -> Result<T> {
+pub(crate) fn parse_json_file<T: DeserializeOwned>(path: &Path) -> Result<T> {
     let text = fs::read_to_string(path)?;
     serde_json::from_str(&text).map_err(HarnessError::from)
 }
@@ -61,7 +61,7 @@ pub(super) fn process_is_alive(pid: u32) -> bool {
         .is_ok_and(|status| status.success())
 }
 
-pub(super) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| HarnessError::State(format!("{} has no parent", path.display())))?;

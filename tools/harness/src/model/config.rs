@@ -3,7 +3,14 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::SCHEMA;
+use super::agents::{
+    DataClassification, ModelDefinition, RoutingConfig, RuntimeSettings, WorkflowDefinition,
+};
+use super::collaboration::CollaborationConfig;
+use super::default_true;
+use super::learning::LearningConfig;
 use super::schema_default;
+use crate::contracts::Capability;
 
 // ---------------------------------------------------------------------------
 // Harness configuration
@@ -26,6 +33,9 @@ pub struct ExecutionConfig {
     pub stale_lock_secs: u64,
     #[serde(default = "default_worktree_root")]
     pub worktree_root: String,
+    /// Concurrent agent executions allowed before new runs are refused.
+    #[serde(default = "default_max_concurrent_agents")]
+    pub max_concurrent_agents: u32,
 }
 
 fn default_max_attempts() -> u32 {
@@ -50,6 +60,109 @@ fn default_stale_lock_secs() -> u64 {
 fn default_worktree_root() -> String {
     "../.axvora-worktrees".to_owned()
 }
+fn default_max_concurrent_agents() -> u32 {
+    1
+}
+
+// ---------------------------------------------------------------------------
+// Goal configuration
+// ---------------------------------------------------------------------------
+
+/// Which system is allowed to drive goal continuation.
+///
+/// Exactly one continuation authority may exist per session. `External`
+/// means a native runtime goal loop owns continuation and the harness must
+/// only observe, never start a competing loop.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ContinuationAuthority {
+    #[default]
+    Harness,
+    External,
+}
+
+impl ContinuationAuthority {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Harness => "harness",
+            Self::External => "external",
+        }
+    }
+}
+
+/// Limits and policy for persistent goals.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct GoalConfig {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default = "default_goal_lease_secs")]
+    pub lease_secs: u64,
+    #[serde(default = "default_reservation_ttl_secs")]
+    pub reservation_ttl_secs: u64,
+    /// Consecutive no-progress continuation rounds before the circuit opens.
+    #[serde(default = "default_max_stagnant_rounds")]
+    pub max_stagnant_rounds: u32,
+    /// Consecutive failed rounds before the circuit opens.
+    #[serde(default = "default_max_consecutive_failures")]
+    pub max_consecutive_failures: u32,
+    #[serde(default = "default_max_checkpoints")]
+    pub max_checkpoints: usize,
+    #[serde(default = "default_max_usage_entries")]
+    pub max_usage_entries: usize,
+    #[serde(default)]
+    pub continuation_authority: ContinuationAuthority,
+}
+
+fn default_goal_lease_secs() -> u64 {
+    3600
+}
+fn default_reservation_ttl_secs() -> u64 {
+    900
+}
+fn default_max_stagnant_rounds() -> u32 {
+    3
+}
+fn default_max_consecutive_failures() -> u32 {
+    3
+}
+fn default_max_checkpoints() -> usize {
+    20
+}
+fn default_max_usage_entries() -> usize {
+    500
+}
+
+impl Default for GoalConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            lease_secs: default_goal_lease_secs(),
+            reservation_ttl_secs: default_reservation_ttl_secs(),
+            max_stagnant_rounds: default_max_stagnant_rounds(),
+            max_consecutive_failures: default_max_consecutive_failures(),
+            max_checkpoints: default_max_checkpoints(),
+            max_usage_entries: default_max_usage_entries(),
+            continuation_authority: ContinuationAuthority::default(),
+        }
+    }
+}
+
+impl GoalConfig {
+    pub fn validate(&self) -> crate::error::Result<()> {
+        if self.lease_secs == 0
+            || self.reservation_ttl_secs == 0
+            || self.max_stagnant_rounds == 0
+            || self.max_consecutive_failures == 0
+            || self.max_checkpoints == 0
+            || self.max_usage_entries == 0
+        {
+            return Err(crate::error::HarnessError::Config(
+                "goal limits must be greater than zero".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+}
 
 impl Default for ExecutionConfig {
     fn default() -> Self {
@@ -61,6 +174,7 @@ impl Default for ExecutionConfig {
             lock_timeout_ms: default_lock_timeout_ms(),
             stale_lock_secs: default_stale_lock_secs(),
             worktree_root: default_worktree_root(),
+            max_concurrent_agents: default_max_concurrent_agents(),
         }
     }
 }
@@ -91,7 +205,11 @@ impl Default for EvidenceConfig {
 }
 
 /// Portable description of one agent integration.
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+///
+/// The first three fields are the original descriptive adapter. The remaining
+/// fields opt the agent into runtime routing; an agent without `runtime` and
+/// `model` is descriptive only and is never selected for execution.
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct AgentAdapter {
     #[serde(default)]
     pub entrypoint: String,
@@ -101,6 +219,47 @@ pub struct AgentAdapter {
     pub delegation: String,
     #[serde(default)]
     pub notes: Vec<String>,
+    /// Runtime id from `[runtimes]`.
+    #[serde(default)]
+    pub runtime: Option<String>,
+    /// Model alias from `[models]` (never a raw model id).
+    #[serde(default)]
+    pub model: Option<String>,
+    /// Runtime-native agent profile passed to the adapter; defaults to the id.
+    #[serde(default)]
+    pub profile: Option<String>,
+    /// Capabilities this agent requires from its runtime.
+    #[serde(default)]
+    pub capabilities: Vec<Capability>,
+    /// Higher values win deterministic ties.
+    #[serde(default)]
+    pub priority: i32,
+    /// Most sensitive data this agent may receive.
+    #[serde(default)]
+    pub max_data_classification: Option<DataClassification>,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+impl Default for AgentAdapter {
+    fn default() -> Self {
+        Self {
+            entrypoint: String::new(),
+            resume: String::new(),
+            delegation: String::new(),
+            notes: Vec::new(),
+            runtime: None,
+            model: None,
+            profile: None,
+            capabilities: Vec::new(),
+            priority: 0,
+            max_data_classification: None,
+            enabled: true,
+            tags: Vec::new(),
+        }
+    }
 }
 
 /// Root harness configuration.
@@ -115,7 +274,24 @@ pub struct HarnessConfig {
     #[serde(default)]
     pub evidence: EvidenceConfig,
     #[serde(default)]
+    pub learning: LearningConfig,
+    #[serde(default)]
+    pub collaboration: CollaborationConfig,
+    #[serde(default)]
+    pub goals: GoalConfig,
+    #[serde(default)]
     pub agents: BTreeMap<String, AgentAdapter>,
+    /// Agent runtime adapters keyed by runtime id.
+    #[serde(default)]
+    pub runtimes: BTreeMap<String, RuntimeSettings>,
+    /// Model aliases keyed by alias.
+    #[serde(default)]
+    pub models: BTreeMap<String, ModelDefinition>,
+    #[serde(default)]
+    pub routing: RoutingConfig,
+    /// Named workflows keyed by workflow id.
+    #[serde(default)]
+    pub workflows: BTreeMap<String, WorkflowDefinition>,
 }
 
 fn default_project() -> String {
@@ -129,7 +305,14 @@ impl Default for HarnessConfig {
             project: default_project(),
             execution: ExecutionConfig::default(),
             evidence: EvidenceConfig::default(),
+            learning: LearningConfig::default(),
+            collaboration: CollaborationConfig::default(),
+            goals: GoalConfig::default(),
             agents: BTreeMap::new(),
+            runtimes: BTreeMap::new(),
+            models: BTreeMap::new(),
+            routing: RoutingConfig::default(),
+            workflows: BTreeMap::new(),
         }
     }
 }

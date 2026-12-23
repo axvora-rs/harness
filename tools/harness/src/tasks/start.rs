@@ -5,7 +5,7 @@ use crate::graph;
 use crate::model::{Failure, FailureKind, TaskStatus};
 use crate::store::{Harness, now_rfc3339, parse_timestamp, plus_seconds};
 
-use super::{clear_active, lease_expired, transition};
+use super::{clear_active, lease_expired, resolve_active, transition};
 
 /// Outcome of starting a task.
 #[derive(Debug)]
@@ -200,4 +200,36 @@ pub fn start(h: &Harness, task_id: Option<&str>) -> Result<StartOutcome> {
         )));
     }
     Ok(outcome)
+}
+
+/// Release this session's lease and return the task to the ready queue.
+pub fn release(h: &Harness, task_id: Option<&str>) -> Result<String> {
+    let session = h.ensure_session(None)?;
+    h.mutate(|snapshot| {
+        let id = resolve_active(snapshot, task_id, &session)?;
+        let task = snapshot
+            .tasks
+            .by_id_mut(&id)
+            .ok_or_else(|| HarnessError::Usage(format!("unknown task {id}")))?;
+        let owned = task
+            .lease
+            .as_ref()
+            .is_some_and(|lease| lease.session == session);
+        if !owned {
+            return Err(HarnessError::Blocked(format!(
+                "{id} is not leased by this session"
+            )));
+        }
+        if task.status != TaskStatus::InProgress {
+            return Err(HarnessError::Refused(format!(
+                "{id} is {}; only IN_PROGRESS tasks can be released",
+                task.status.as_str()
+            )));
+        }
+        transition(task, TaskStatus::Ready)?;
+        task.lease = None;
+        task.owner = None;
+        clear_active(snapshot, &session, &id);
+        Ok(id)
+    })
 }

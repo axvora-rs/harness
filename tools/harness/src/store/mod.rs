@@ -24,8 +24,9 @@ mod session;
 mod time;
 
 pub use init::{InitReport, init};
+use io::hostname;
 pub(crate) use io::lock_is_stale;
-use io::{backup_path, hostname, parse_json_file, write_atomic};
+pub(crate) use io::{backup_path, parse_json_file, write_atomic};
 use time::is_expired;
 pub use time::{compact_now, now_rfc3339, parse_timestamp, plus_seconds, sha256_hex};
 
@@ -129,6 +130,15 @@ impl Harness {
         self.read_toml("requirements.toml")
     }
 
+    /// Persist the requirements registry atomically.
+    pub fn save_requirements(&self, requirements: &RequirementsFile) -> Result<()> {
+        let text = toml::to_string_pretty(requirements)?;
+        write_atomic(
+            &self.harness_dir().join("requirements.toml"),
+            text.as_bytes(),
+        )
+    }
+
     /// Load the quality gate definitions.
     pub fn gates(&self) -> Result<GatesFile> {
         self.read_toml("quality-gates.toml")
@@ -158,6 +168,13 @@ impl Harness {
             state: self.read_json("state.json")?,
             blockers: self.read_json("blockers.json")?,
         })
+    }
+
+    /// Run `action` while holding the harness filesystem lock. Used by
+    /// subsystems that persist their own documents (for example learning).
+    /// The action must not call another locking harness method.
+    pub fn with_exclusive_lock<R>(&self, action: impl FnOnce() -> Result<R>) -> Result<R> {
+        self.with_lock(action)
     }
 
     // -- mutation --------------------------------------------------------

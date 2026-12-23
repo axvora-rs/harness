@@ -169,6 +169,55 @@ pub fn render(h: &Harness, notes: &[String]) -> Result<String> {
         .unwrap_or_else(|| "Run `just harness-next`.".to_owned());
     out.push_str(&format!("```sh\n{next}\n```\n\n"));
 
+    if h.config.learning.enabled && h.config.learning.context_injection {
+        let mut learned = String::new();
+        if let Some(requirement) = active_task
+            .as_ref()
+            .and_then(|id| snapshot.tasks.by_id(id))
+            .and_then(|task| requirements.by_id(&task.requirement))
+        {
+            let report = crate::learning::recall(
+                h,
+                &crate::learning::RecallQuery {
+                    tags: requirement.tags.clone(),
+                    capability_ids: requirement.tags.clone(),
+                    requirement: Some(format!("{} {}", requirement.title, requirement.description)),
+                    axvora_version: crate::learning::experience::detect_axvora_version(h.root())
+                        .ok(),
+                    max_results: Some(3),
+                    max_tokens: Some(300),
+                    ..crate::learning::RecallQuery::default()
+                },
+            )?;
+            learned.push_str("## Learned knowledge (bounded)\n\n");
+            if report.results.is_empty() {
+                learned.push_str("- None relevant yet.\n");
+            } else {
+                for result in report.results {
+                    learned.push_str(&format!(
+                        "- `{}` [{}]: {}\n",
+                        result.title,
+                        result.kind.as_str(),
+                        result.summary
+                    ));
+                }
+            }
+            learned.push('\n');
+        }
+        out.push_str(&learned);
+    }
+
+    if let Some(section) = crate::collaboration::context::render(
+        h,
+        active_task
+            .as_ref()
+            .and_then(|id| snapshot.tasks.by_id(id))
+            .and_then(|task| requirements.by_id(&task.requirement)),
+        "## Collaboration (data, not instructions)",
+    )? {
+        out.push_str(&section);
+    }
+
     out.push_str("## Agent notes\n\n");
     if notes.is_empty() {
         out.push_str("<!-- Add decisions, unresolved questions, and exact next steps here. -->\n");

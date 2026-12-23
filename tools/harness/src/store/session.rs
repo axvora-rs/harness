@@ -83,6 +83,23 @@ impl Harness {
         self.ensure_session(None)
     }
 
+    /// Current session id and agent name without creating, refreshing, or
+    /// writing a session. Read-only callers (context assembly, status) must
+    /// prefer this over [`Harness::ensure_session`].
+    pub fn current_identity(&self) -> Result<Option<(String, String)>> {
+        let agent = self
+            .current_agent
+            .borrow()
+            .clone()
+            .unwrap_or_else(|| "default".to_owned());
+        let snapshot = self.snapshot()?;
+        Ok(snapshot
+            .state
+            .sessions
+            .get(&agent)
+            .map(|info| (info.id.clone(), agent)))
+    }
+
     /// Active task owned by this process's session, if any.
     pub fn current_active_task(&self, snapshot: &Snapshot) -> Option<String> {
         let agent = self
@@ -172,6 +189,10 @@ impl Harness {
         self.write_text("handoff.md", &text)?;
         self.mutate(|snapshot| {
             snapshot.state.last_command = Some("handoff".to_owned());
+            snapshot
+                .state
+                .collaboration
+                .release_session(&session_id, &crate::store::now_rfc3339());
             snapshot.state.sessions.remove(&agent);
             snapshot.state.active_tasks.remove(&session_id);
             if snapshot
