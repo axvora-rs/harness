@@ -243,6 +243,7 @@ pub(super) fn dispatch(
                 lod,
                 &cfg.repomap.budgets,
             )?;
+            map.cache(h.root())?;
             if json {
                 print_json(&map)?;
             } else {

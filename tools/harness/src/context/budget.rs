@@ -150,34 +150,25 @@ pub use crate::token::estimate_tokens;
 
 /// Truncate text cleanly at sentence or line boundary to fit within a target token count.
 pub fn truncate_to_tokens(text: &str, max_tokens: usize) -> (String, bool) {
-    let est = estimate_tokens(text);
-    if est <= max_tokens {
+    if estimate_tokens(text) <= max_tokens {
         return (text.to_string(), false);
     }
-
-    let target_chars = max_tokens * 3;
-    if text.len() <= target_chars {
-        return (text.to_string(), false);
-    }
-
-    let mut truncated = String::new();
-    let mut current_tokens = 0;
-
-    for line in text.lines() {
-        let line_tokens = estimate_tokens(line);
-        if current_tokens + line_tokens > max_tokens {
-            break;
+    let (mut low, mut high) = (0, text.len());
+    while low < high {
+        let mut mid = low + (high - low).div_ceil(2);
+        while !text.is_char_boundary(mid) {
+            mid += 1;
         }
-        truncated.push_str(line);
-        truncated.push('\n');
-        current_tokens += line_tokens;
+        if estimate_tokens(&text[..mid]) <= max_tokens {
+            low = mid;
+        } else {
+            high = mid - 1;
+            while !text.is_char_boundary(high) {
+                high -= 1;
+            }
+        }
     }
-
-    if truncated.is_empty() {
-        // Fallback: character boundary
-        let char_limit = text.chars().take(target_chars).collect::<String>();
-        truncated = char_limit;
-    }
-
-    (truncated, true)
+    let prefix = &text[..low];
+    let end = prefix.rfind('\n').map_or(prefix.len(), |index| index + 1);
+    (prefix[..end].to_string(), true)
 }

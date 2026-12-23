@@ -26,6 +26,16 @@ pub struct RepoMap {
     pub content: String,
 }
 
+impl RepoMap {
+    /// Persist the map when explicitly requested by a command.
+    pub fn cache(&self, root: &Path) -> Result<()> {
+        let dir = root.join(".harness/context/maps");
+        fs::create_dir_all(&dir)?;
+        fs::write(dir.join(format!("map_lod_{}.md", self.lod)), &self.content)?;
+        Ok(())
+    }
+}
+
 /// Generate a repository map for the workspace at the requested Level of Detail (LOD 0-4).
 pub fn generate_map(
     root: &Path,
@@ -54,12 +64,6 @@ pub fn generate_map(
 
     let token_estimate = estimate_tokens(&map_content);
     let truncated = token_estimate > max_budget;
-
-    // Cache the generated map
-    let maps_dir = root.join(".harness/context/maps");
-    let _ = fs::create_dir_all(&maps_dir);
-    let map_file = maps_dir.join(format!("map_lod_{lod}.md"));
-    let _ = fs::write(&map_file, &map_content);
 
     Ok(RepoMap {
         lod,
