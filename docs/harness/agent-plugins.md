@@ -193,6 +193,8 @@ Installation rules:
   Managed policy can only narrow project grants. Ecosystem operations are
   bound to the server's project and session. Task mutations check ownership,
   expiration and the fencing epoch inside the state transaction.
+- MCP reviews use the current session as reviewer and require a session
+  different from the task implementer. Callers cannot supply a reviewer name.
 - Input lines, hook output, context and list results are bounded. Hook child
   environments use an allowlist and discard stderr. Context and peer messages
   remain untrusted data.

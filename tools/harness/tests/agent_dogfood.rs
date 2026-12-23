@@ -195,7 +195,7 @@ fn opencode_then_codex_share_one_goal_without_duplicate_execution() {
         spoof[1]
     );
 
-    let verified = mcp(
+    let implemented = mcp(
         root,
         "opencode",
         &[
@@ -208,6 +208,33 @@ fn opencode_then_codex_share_one_goal_without_duplicate_execution() {
                 json!({ "task": claimed_by_opencode, "pass": true, "reviewer": "opencode" }),
             ),
             (
+                "axvora_task_review",
+                json!({ "task": claimed_by_opencode, "pass": true }),
+            ),
+        ],
+    );
+    assert_eq!(
+        implemented[0]["status"], "IMPLEMENTED",
+        "{}",
+        implemented[0]
+    );
+    assert!(implemented[1]["error"].is_string(), "{}", implemented[1]);
+    assert!(
+        implemented[2]["error"]
+            .as_str()
+            .is_some_and(|error| error.contains("different session")),
+        "{}",
+        implemented[2]
+    );
+    let verified = mcp(
+        root,
+        "codex",
+        &[
+            (
+                "axvora_task_review",
+                json!({ "task": claimed_by_opencode, "pass": true }),
+            ),
+            (
                 "axvora_verify",
                 json!({ "task": claimed_by_opencode, "dry_run": false }),
             ),
@@ -217,15 +244,14 @@ fn opencode_then_codex_share_one_goal_without_duplicate_execution() {
             ),
         ],
     );
-    assert_eq!(verified[0]["status"], "IMPLEMENTED", "{}", verified[0]);
-    assert_eq!(verified[1]["status"], "VERIFYING", "{}", verified[1]);
-    assert_eq!(verified[2]["status"], "VERIFIED", "{}", verified[2]);
-    assert_eq!(verified[2]["dry_run"], false, "{}", verified[2]);
+    assert_eq!(verified[0]["status"], "VERIFYING", "{}", verified[0]);
+    assert_eq!(verified[1]["status"], "VERIFIED", "{}", verified[1]);
+    assert_eq!(verified[1]["dry_run"], false, "{}", verified[1]);
     assert_eq!(
-        verified[3]["evidence"].as_array().map(Vec::len),
+        verified[2]["evidence"].as_array().map(Vec::len),
         Some(1),
         "{}",
-        verified[3]
+        verified[2]
     );
 
     let second = mcp(

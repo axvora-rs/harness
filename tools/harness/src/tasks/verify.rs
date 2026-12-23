@@ -48,12 +48,40 @@ pub fn review_outcome(
     findings: &[String],
 ) -> Result<TaskStatus> {
     let session = h.ensure_session(None)?;
+    record_review(h, &session, task_id, passed, reviewer, findings, false)
+}
+
+/// Record an independent review using the current session as the reviewer.
+pub fn review_by_session(
+    h: &Harness,
+    task_id: Option<&str>,
+    passed: bool,
+    findings: &[String],
+) -> Result<TaskStatus> {
+    let session = h.ensure_session(None)?;
+    record_review(h, &session, task_id, passed, &session, findings, true)
+}
+
+fn record_review(
+    h: &Harness,
+    session: &str,
+    task_id: Option<&str>,
+    passed: bool,
+    reviewer: &str,
+    findings: &[String],
+    require_independent: bool,
+) -> Result<TaskStatus> {
     h.mutate(|snapshot| {
-        let id = resolve_active(snapshot, task_id, &session)?;
+        let id = resolve_active(snapshot, task_id, session)?;
         let task = snapshot
             .tasks
             .by_id_mut(&id)
             .ok_or_else(|| HarnessError::Usage(format!("unknown task {id}")))?;
+        if require_independent && task.owner.as_deref().is_none_or(|owner| owner == session) {
+            return Err(HarnessError::Refused(
+                "review requires a different session from the task implementer".to_owned(),
+            ));
+        }
         if task.status == TaskStatus::Implemented {
             transition(task, TaskStatus::ReviewRequired)?;
         }
