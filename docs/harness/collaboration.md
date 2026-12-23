@@ -28,6 +28,7 @@ journal; task ownership stays with existing leases.
 | Context | Task context and handoff include a bounded collaboration section. |
 | Learning | Knowledge shares reference `ACTIVE` artifacts only; the fabric cannot change approval, scope, or artifact state. |
 | Handoff | `write_handoff` releases this session's intents before removing the session. |
+| Ecosystem layer | The `ecosystem` module extends the same session/claim/mail model across checkouts under an explicit `axvora-ecosystem.toml` marker. Repository tasks, leases, and evidence remain authoritative in each checkout. |
 
 ## Mailbox model
 
@@ -125,6 +126,32 @@ adapted, with revisions:
 `mcp_agent_mail_rust` was studied but not reused: its MIT license carries an
 OpenAI/Anthropic rider, which is not suitable for general downstream reuse here.
 See `THIRD_PARTY_NOTICES.md` for attribution text.
+
+## Verification
+
+Integration tests: `collaboration`, `collaboration_security`,
+`collaboration_fabric` (including concurrent sessions), `ecosystem_collaboration`
+(cross-repository mail, claims, board, goals, MCP), and
+`collaboration_bench`. The full workspace matrix (39 test targets, all
+features) passes in an isolated target directory; `cargo fmt`, `cargo clippy
+--all-targets --all-features -- -D warnings`, `cargo deny check`, `cargo audit`,
+`cargo machete`, and the independent `cargo package` build also pass.
+
+## Performance (debug build, synthetic)
+
+Measured with `cargo test --test collaboration_bench -- --nocapture`:
+
+| Measurement | Result |
+| --- | --- |
+| 100 sends | ~6.3-7.9 s (about 63-79 ms each, dominated by atomic state fsync) |
+| Drain 100 messages in ack batches | ~0.84-0.90 s |
+| Status query | ~12-19 ms |
+| Context section | 174 characters, ~46 tokens |
+| `state.json` growth after 100 messages | ~78 KB |
+| 15 sends across 3 concurrent sessions | ~1.0-1.3 s |
+
+Read-only identity resolution avoids a session write: the earlier implementation took
+~11.6 s for the same 100 sends and ~60 ms for status.
 
 ## Limitations
 

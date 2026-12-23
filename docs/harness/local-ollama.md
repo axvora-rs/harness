@@ -26,6 +26,24 @@ choice cap is 255, while the actual supported count depends on the selected
 model. Decision output is data; it cannot grant permissions or bypass
 deterministic policy.
 
+`DecisionPolicy` classifies a validated response per question as decided,
+abstained, or escalated, using configurable confidence and probability-margin
+thresholds. A `noul` answer has no provider confidence, so only its distance
+from an even split is compared. `DecisionRouter` applies the resolution order
+deterministic rules, revalidated cache, decision model, escalation, abstention
+with injected stages; it owns no provider, storage, or authorization, and only
+decided model answers are cached. Confidence is advisory: a policy outcome
+never authorizes an action or replaces calibration.
+
+`VerifiedCache` binds each entry to its project scope, decision model, policy
+revision, request fingerprint, creation time, and response integrity. Entries
+from another scope or revision, stale entries, and modified records are never
+reused. The advisory consumers (`skill_applicability_request`,
+`context_relevance_request`, `learning_evaluation_request`) build bounded,
+metadata-only requests for the context, skill, and learning engines; their
+answers never load a skill, replace exact identifier/path/graph/lexical
+retrieval, or approve knowledge.
+
 `InferenceClient` supports these shared operations:
 
 | Method | Native endpoint | Returned information |
