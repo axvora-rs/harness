@@ -122,7 +122,10 @@ pub fn acquire_lease(h: &Harness, id: &str) -> Result<GoalLease> {
                 goal.id, lease.session
             )));
         }
-        goal.lease_epoch = goal.lease_epoch.saturating_add(1);
+        goal.lease_epoch = goal
+            .lease_epoch
+            .checked_add(1)
+            .ok_or_else(|| HarnessError::State("goal lease epoch exhausted".to_owned()))?;
         let lease = GoalLease {
             session: session.clone(),
             acquired_at: now.clone(),
@@ -137,11 +140,12 @@ pub fn acquire_lease(h: &Harness, id: &str) -> Result<GoalLease> {
 }
 
 /// Extend this session's lease without changing its fencing epoch.
-pub fn renew_lease(h: &Harness, id: &str) -> Result<GoalLease> {
+pub fn renew_lease(h: &Harness, id: &str, epoch: u64) -> Result<GoalLease> {
     let session = h.ensure_session(None)?;
     let lease_secs = h.config.goals.lease_secs;
     h.mutate(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
+        check_lease(goal, &session, epoch)?;
         let Some(lease) = &mut goal.lease else {
             return Err(HarnessError::Refused("no goal lease to renew".to_owned()));
         };
@@ -158,22 +162,14 @@ pub fn renew_lease(h: &Harness, id: &str) -> Result<GoalLease> {
 }
 
 /// Release this session's lease.
-pub fn release_lease(h: &Harness, id: &str) -> Result<()> {
+pub fn release_lease(h: &Harness, id: &str, epoch: u64) -> Result<()> {
     let session = h.ensure_session(None)?;
     h.mutate(|snapshot| {
         let goal = goal_mut(snapshot, id)?;
-        match &goal.lease {
-            Some(lease) if lease.session == session => {
-                goal.lease = None;
-                touch(goal);
-                Ok(())
-            }
-            Some(lease) => Err(HarnessError::Refused(format!(
-                "the goal lease belongs to session {}",
-                lease.session
-            ))),
-            None => Ok(()),
-        }
+        check_lease(goal, &session, epoch)?;
+        goal.lease = None;
+        touch(goal);
+        Ok(())
     })
 }
 
@@ -183,27 +179,25 @@ pub fn authorize_execution(h: &Harness, id: &str, epoch: u64) -> Result<()> {
     let session = h.ensure_session(None)?;
     h.mutate(|snapshot| {
         let goal = goal_ref(snapshot, id)?;
-        if goal.status != GoalStatus::Active {
-            return Err(HarnessError::Refused(format!(
-                "{} is {}; continuation is not authorized",
-                goal.id,
-                goal.status.as_str()
-            )));
-        }
-        match &goal.lease {
-            Some(lease)
-                if lease.session == session
-                    && lease.epoch == epoch
-                    && parse_timestamp(&lease.expires_at)
-                        .is_some_and(|expires| expires > jiff::Timestamp::now()) =>
-            {
-                Ok(())
-            }
-            _ => Err(HarnessError::Refused(format!(
-                "stale goal lease epoch {epoch}; another session or a pause superseded it"
-            ))),
-        }
+        check_lease(goal, &session, epoch)
     })
+}
+
+fn check_lease(goal: &crate::model::Goal, session: &str, epoch: u64) -> Result<()> {
+    if goal.status == GoalStatus::Active
+        && goal.lease.as_ref().is_some_and(|lease| {
+            lease.session == session
+                && lease.epoch == epoch
+                && parse_timestamp(&lease.expires_at)
+                    .is_some_and(|expires| expires > jiff::Timestamp::now())
+        })
+    {
+        Ok(())
+    } else {
+        Err(HarnessError::Refused(format!(
+            "stale or unauthorized goal lease epoch {epoch}"
+        )))
+    }
 }
 
 /// Add a durable wait condition, deduplicated by kind and target.
