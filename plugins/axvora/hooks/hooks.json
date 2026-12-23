@@ -1,0 +1,107 @@
+{
+  "description": "AXVORA Harness context hooks. Advisory only: no model calls, no network, no state mutation. Approve/trust them explicitly in Codex before enabling.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "axvora-harness plugin hook codex SessionStart",
+            "timeout": 5,
+            "statusMessage": "AXVORA workspace context",
+            "additionalContextLimit": 4000
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "axvora-harness plugin hook codex UserPromptSubmit",
+            "timeout": 5,
+            "statusMessage": "AXVORA goal context",
+            "additionalContextLimit": 4000
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "axvora-harness plugin hook codex PostToolUse",
+            "timeout": 5,
+            "async": true,
+            "statusMessage": "AXVORA tool observation"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "axvora-harness plugin hook codex PreCompact",
+            "timeout": 5,
+            "statusMessage": "AXVORA compaction checkpoint",
+            "additionalContextLimit": 4000
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "axvora-harness plugin hook codex SubagentStart",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "axvora-harness plugin hook codex SubagentStop",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "axvora-harness plugin hook codex Stop",
+            "timeout": 5,
+            "statusMessage": "AXVORA continuation check",
+            "additionalContextLimit": 4000
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "axvora-harness plugin hook codex SessionEnd",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ]
+  }
+}

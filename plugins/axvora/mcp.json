@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "axvora": {
+      "command": "axvora-harness",
+      "args": ["mcp", "serve"]
+    }
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/axvora-rs/harness/plugins/axvora/schema/axvora-extension.schema.json",
+  "title": "AXVORA Agent Plugins extension (org.axvora)",
+  "type": "object",
+  "required": ["id", "clients", "security"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^axvora\\.[a-z][a-z0-9.-]*$" },
+    "extensionSchema": { "type": "string" },
+    "skills": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": { "enum": ["project", "plugin"] },
+        "approved": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "continuation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "defaultAuthority": { "enum": ["external", "harness"] },
+        "description": { "type": "string" }
+      }
+    },
+    "clients": {
+      "type": "object",
+      "required": ["opencode", "codex"],
+      "additionalProperties": false,
+      "properties": {
+        "opencode": {
+          "type": "object",
+          "required": ["entry", "package", "pluginsDir", "config"],
+          "additionalProperties": false,
+          "properties": {
+            "entry": { "type": "string" },
+            "package": { "type": "string" },
+            "pluginsDir": { "type": "string" },
+            "config": { "type": "string" }
+          }
+        },
+        "codex": {
+          "type": "object",
+          "required": ["hooks", "hooksDir", "config"],
+          "additionalProperties": false,
+          "properties": {
+            "hooks": { "type": "string" },
+            "hooksDir": { "type": "string" },
+            "config": { "type": "string" }
+          }
+        }
+      }
+    },
+    "lifecycle": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "string" }
+      }
+    },
+    "security": {
+      "type": "object",
+      "required": ["trust", "leastPrivilege", "sandboxBoundary"],
+      "additionalProperties": false,
+      "properties": {
+        "trust": { "enum": ["explicit"] },
+        "leastPrivilege": { "type": "boolean" },
+        "sandboxBoundary": { "type": "boolean" },
+        "notes": { "type": "string" }
+      }
+    }
+  }
+}

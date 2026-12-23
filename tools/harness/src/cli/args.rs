@@ -7,6 +7,9 @@ use clap::{Parser, Subcommand};
 use super::GoalCommand;
 use super::context::ContextAction;
 use super::learn::LearnCommand;
+#[cfg(feature = "mcp")]
+pub use super::plugin_args::McpCommand;
+pub use super::plugin_args::{HookClientArg, HookEventArg, PluginClientArg, PluginCommand};
 use super::values::{BlockerArg, FailureArg, TierArg};
 use super::{CollabCommand, EcoCommand, RouteCommand};
 
@@ -144,6 +147,12 @@ pub enum Command {
         #[command(subcommand)]
         command: PluginCommand,
     },
+    /// Model Context Protocol adapter (stdio).
+    #[cfg(feature = "mcp")]
+    Mcp {
+        #[command(subcommand)]
+        command: McpCommand,
+    },
     /// Version-aware AXVORA capability discovery.
     Capability {
         #[command(subcommand)]
@@ -178,43 +187,6 @@ pub enum Command {
     Route {
         #[command(subcommand)]
         command: RouteCommand,
-    },
-}
-
-/// Plugin subcommands.
-#[derive(Subcommand, Debug)]
-pub enum PluginCommand {
-    /// Negotiate capabilities with an allowlisted stdio plugin.
-    Negotiate {
-        /// Plugin program to spawn (must be allowlisted via `--allow`).
-        program: PathBuf,
-        /// Argument passed to the plugin program (repeatable).
-        #[arg(long = "arg")]
-        args: Vec<String>,
-        /// Allowlisted program path (repeatable, deny by default).
-        #[arg(long = "allow")]
-        allow: Vec<PathBuf>,
-        /// Capability the manifest must advertise (repeatable, snake_case).
-        #[arg(long = "require")]
-        require: Vec<String>,
-        /// Capability advertised by the presented manifest (repeatable).
-        #[arg(long = "capability")]
-        capability: Vec<String>,
-        /// Response timeout in seconds.
-        #[arg(long, default_value_t = 5)]
-        timeout_secs: u64,
-        /// Enable sandboxing with these writable directories (repeatable).
-        #[arg(long = "sandbox-write")]
-        sandbox_write: Vec<PathBuf>,
-        /// Read-confined directories under sandbox (repeatable, Linux).
-        #[arg(long = "sandbox-read")]
-        sandbox_read: Vec<PathBuf>,
-        /// Deny network access under sandbox (implies sandbox).
-        #[arg(long = "no-network")]
-        no_network: bool,
-        /// Explicitly run without sandbox (not recommended for untrusted plugins).
-        #[arg(long = "no-sandbox")]
-        no_sandbox: bool,
     },
 }
 
