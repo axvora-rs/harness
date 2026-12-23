@@ -287,7 +287,7 @@ fn task_context_enforces_the_selected_budget_for_large_requirements() {
     fs::write(
         root.path().join(".harness/requirements.toml"),
         format!(
-            "[[requirements]]\nid = \"CTX-001\"\ntitle = \"Context fixture\"\ndescription = \"{}\"\nimplementation = [\"crates/sample/src\"]\n",
+            "[[requirements]]\nid = \"CTX-001\"\ntitle = \"Context fixture\"\ndescription = \"{}\"\nacceptance = [\"Keep criterion\"]\ngates = [\"security\"]\nimplementation = [\"crates/sample/src\"]\n",
             "large requirement ".repeat(4_000)
         ),
     )
@@ -298,6 +298,23 @@ fn task_context_enforces_the_selected_budget_for_large_requirements() {
     assert!(package.estimated_tokens <= package.max_budget);
     assert_eq!(package.estimated_tokens, estimate_tokens(&package.content));
     assert!(package.truncated);
+    assert!(package.content.contains("Keep criterion"));
+    assert!(package.content.contains("Gate: `security`"));
+}
+
+#[test]
+fn mandatory_context_cannot_be_silently_truncated() {
+    let root = context_fixture();
+    fs::write(
+        root.path().join(".harness/requirements.toml"),
+        format!(
+            "[[requirements]]\nid = \"CTX-001\"\ntitle = \"Context fixture\"\nacceptance = [\"{}\"]\n",
+            "mandatory criterion ".repeat(4_000)
+        ),
+    )
+    .expect("write large criterion");
+    let harness = Harness::open(root.path()).expect("open fixture");
+    assert!(assemble_task_context(&harness, Some("T-CTX-001"), Some("minimal")).is_err());
 }
 
 #[test]

@@ -281,7 +281,8 @@ fn task_context(h: &Harness, arguments: &Value) -> Result<Value> {
     )?;
     if package.mandatory_chars > MAX_TEXT {
         return Err(crate::error::HarnessError::Usage(
-            "mandatory context exceeds the MCP response limit; use the local context command".into(),
+            "mandatory context exceeds the MCP response limit; use the local context command"
+                .into(),
         ));
     }
     let content: String = package.content.chars().take(MAX_TEXT).collect();
