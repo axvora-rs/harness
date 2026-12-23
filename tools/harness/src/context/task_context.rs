@@ -74,7 +74,13 @@ pub fn assemble_task_context(
         .by_id(&task.requirement)
         .ok_or_else(|| HarnessError::Config(format!("unknown requirement {}", task.requirement)))?;
 
-    let mut out = mandatory::render(task, requirement, &snapshot, prof_name, profile.retrieval_tokens);
+    let mut out = mandatory::render(
+        task,
+        requirement,
+        &snapshot,
+        prof_name,
+        profile.retrieval_tokens,
+    );
     if estimate_tokens(&out) > profile.retrieval_tokens {
         return Err(crate::error::HarnessError::Usage(
             "mandatory task context exceeds the selected budget; select a larger profile".into(),

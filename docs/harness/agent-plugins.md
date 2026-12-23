@@ -211,7 +211,10 @@ only through explicit `axvora-harness goal` commands.
 ## Token optimization
 
 - The MCP server exposes tool metadata; full content is loaded per call.
-- `axvora_task_context` returns bounded context and a token estimate.
+- `axvora_task_context` returns up to 2,000 characters, the estimate for the
+  returned text and a truncation flag. Mandatory criteria, gates and open
+  blockers are preserved; use the local context command if they exceed the
+  response limit. The selected profile also bounds the full package.
 - `axvora_goal_next` returns the validated continuation prompt only when
   `compose=true`; the default path is a bounded review.
 - Compaction receives a short checkpoint, not conversation history.
