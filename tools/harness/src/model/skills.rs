@@ -21,6 +21,13 @@ pub struct SkillEntry {
     pub review: String,
     #[serde(default)]
     pub limitations: Vec<String>,
+    /// Resource ids this skill needs before it can activate, such as
+    /// `skill:tenancy` or `mcp_tool:github/create_issue`.
+    #[serde(default)]
+    pub dependencies: Vec<String>,
+    /// MCP tool names (`server/tool`) that must be available.
+    #[serde(default)]
+    pub required_tools: Vec<String>,
 }
 
 /// Tag-to-skill routing rule.

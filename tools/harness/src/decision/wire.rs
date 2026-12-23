@@ -132,7 +132,7 @@ pub struct NoulCriteria {
 }
 
 /// Typed result returned for one named question.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SystemOneAnswer {
     /// The highest-probability key and its candidate distribution.
@@ -157,14 +157,14 @@ pub enum SystemOneAnswer {
 }
 
 /// Token usage reported by Ollama for this decision request.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SystemOneUsage {
     pub input_tokens: u64,
     pub output_tokens: u64,
 }
 
 /// Response from `/v1/systemone`.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct SystemOneResponse {
     pub model: String,
     pub answers: BTreeMap<String, SystemOneAnswer>,

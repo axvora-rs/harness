@@ -220,13 +220,13 @@ pub fn embed_query(
     query: &str,
     index: &EmbeddingIndex,
 ) -> Result<Vec<f32>> {
-    if let (Some(configured), false) = (embedder.model(), index.model.is_empty()) {
-        if configured != index.model {
-            return Err(HarnessError::State(format!(
-                "embedding model {configured} does not match the index model {}",
-                index.model
-            )));
-        }
+    if let (Some(configured), false) = (embedder.model(), index.model.is_empty())
+        && configured != index.model
+    {
+        return Err(HarnessError::State(format!(
+            "embedding model {configured} does not match the index model {}",
+            index.model
+        )));
     }
     let mut vectors = embedder.embed(&[query.to_string()])?;
     if vectors.len() != 1 {

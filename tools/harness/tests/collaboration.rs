@@ -190,18 +190,52 @@ fn mailbox_records_stay_bounded() -> TestResult {
     std::fs::write(&config_path, config)?;
     let alpha = Harness::open(temp.path())?;
     alpha.ensure_session(Some("alpha"))?;
-    for index in 0..6 {
+    let beta = Harness::open(temp.path())?;
+    let beta_session = beta.ensure_session(Some("beta"))?;
+    let send = |subject: &str| {
         messaging::send(
             &alpha,
-            Recipient::Broadcast,
+            Recipient::Agent {
+                agent: "beta".to_owned(),
+            },
             MessageKind::Note,
-            &format!("note {index}"),
+            subject,
             "body",
             None,
             Vec::new(),
-        )?;
+        )
+    };
+    let mut ids = Vec::new();
+    for index in 0..3 {
+        ids.push(send(&format!("note {index}"))?);
     }
+    // The cap refuses new unacknowledged mail instead of dropping old mail.
+    assert!(matches!(
+        send("overflow"),
+        Err(axvora_harness::HarnessError::Budget(_))
+    ));
     let snapshot = alpha.snapshot()?;
     assert!(snapshot.state.collaboration.records.len() <= 3);
+    assert_eq!(
+        snapshot
+            .state
+            .collaboration
+            .pending_for(&beta_session, "beta")
+            .len(),
+        3
+    );
+    // Acknowledging frees capacity; the acknowledged record is pruned.
+    messaging::ack_messages(&beta, &ids[..1])?;
+    send("after ack")?;
+    let snapshot = alpha.snapshot()?;
+    assert!(snapshot.state.collaboration.records.len() <= 3);
+    assert_eq!(
+        snapshot
+            .state
+            .collaboration
+            .pending_for(&beta_session, "beta")
+            .len(),
+        3
+    );
     Ok(())
 }

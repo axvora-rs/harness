@@ -183,6 +183,7 @@ pub fn agent_command(h: &Harness, command: AgentCommand, json: bool) -> Result<(
                     timeout: timeout_secs.map(Duration::from_secs),
                     context_profile: profile,
                     dry_run,
+                    scope: None,
                 },
             )?;
             if json {

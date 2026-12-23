@@ -231,6 +231,10 @@ pub struct StatusReport {
     pub active: usize,
     pub session: Option<String>,
     pub completed_this_session: u32,
+    /// Non-terminal goals per lifecycle status.
+    pub goal_counts: BTreeMap<String, usize>,
+    /// Open blockers across non-terminal goals.
+    pub open_goal_blockers: usize,
 }
 
 /// Build the status report.
@@ -239,6 +243,21 @@ pub fn status(h: &Harness) -> Result<StatusReport> {
     let snapshot = h.snapshot()?;
     let requirements = h.requirements()?;
     let next = graph::next_ready(&snapshot.tasks, &requirements).map(|task| task.id.clone());
+    // Terminal goals are history; status shows only work that can still move.
+    let live_goals = snapshot
+        .state
+        .goals
+        .goals
+        .iter()
+        .filter(|goal| !goal.status.is_terminal());
+    let mut goal_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut open_goal_blockers = 0usize;
+    for goal in live_goals {
+        *goal_counts
+            .entry(goal.status.as_str().to_owned())
+            .or_insert(0) += 1;
+        open_goal_blockers += goal.open_blockers().count();
+    }
     Ok(StatusReport {
         active_task: snapshot.state.active_task.clone(),
         next_ready: next,
@@ -253,5 +272,7 @@ pub fn status(h: &Harness) -> Result<StatusReport> {
             .as_ref()
             .map(|session| session.id.clone()),
         completed_this_session: snapshot.state.tasks_completed_this_session,
+        goal_counts,
+        open_goal_blockers,
     })
 }

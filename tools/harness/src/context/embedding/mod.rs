@@ -214,7 +214,7 @@ impl EmbeddingIndex {
             )));
         }
         let payload = &bytes[12 + header_len..];
-        if payload.len() % 4 != 0
+        if !payload.len().is_multiple_of(4)
             || payload.len() / 4 != header.vectors_len
             || header.entries.len().checked_mul(header.dimensions) != Some(header.vectors_len)
             || crate::store::sha256_hex(payload) != header.vectors_sha256
@@ -222,8 +222,10 @@ impl EmbeddingIndex {
             return Err(corrupt());
         }
         let vectors = payload
-            .chunks_exact(4)
-            .map(|chunk| f32::from_le_bytes(chunk.try_into().expect("four bytes")))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|chunk| f32::from_le_bytes(*chunk))
             .collect::<Vec<_>>();
         if vectors.iter().any(|value| !value.is_finite()) {
             return Err(corrupt());

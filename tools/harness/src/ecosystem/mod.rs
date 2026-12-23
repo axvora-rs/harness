@@ -15,8 +15,10 @@
 mod board;
 mod claim;
 mod config;
+mod graph;
 mod mail;
 mod mcp;
+mod recipient;
 mod session;
 mod state;
 

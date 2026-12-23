@@ -9,11 +9,12 @@
 
 use crate::error::{HarnessError, Result};
 use crate::model::{ExecutionStatus, FailureKind, GoalExecution, TaskStatus, UsageBasis};
-use crate::store::{Harness, compact_now, now_rfc3339, parse_timestamp};
+use crate::store::{Harness, compact_now, now_rfc3339};
 
 use super::budget::{self, Settlement};
 use super::commands::goal_mut;
 use super::continuation::Continuation;
+use super::recovery::prune_executions;
 use super::{compose, coordination, decide};
 
 /// Bounded execution-attempt history kept per goal.
@@ -110,8 +111,7 @@ pub fn begin(h: &Harness, id: &str, tokens: u64, calls: u64) -> Result<Execution
             note: None,
         });
         if goal.executions.len() > MAX_EXECUTIONS {
-            let excess = goal.executions.len() - MAX_EXECUTIONS;
-            goal.executions.drain(..excess);
+            prune_executions(&mut goal.executions);
         }
         Ok(execution_id)
     })?;
@@ -200,7 +200,6 @@ fn abandon_prepared(h: &Harness, id: &str, execution_id: &str, note: &str) -> Re
     })
 }
 
-/// Settle an attempt exactly once and apply its task outcome.
 pub fn finish(h: &Harness, id: &str, request: FinishRequest) -> Result<FinishReport> {
     let session = h.ensure_session(None)?;
     let max_entries = h.config.goals.max_usage_entries;
@@ -291,74 +290,5 @@ pub fn finish(h: &Harness, id: &str, request: FinishRequest) -> Result<FinishRep
         task_status,
         execution,
         settled,
-    })
-}
-
-/// Reconcile attempts whose session or task lease is gone.
-///
-/// A running attempt charges its full hold as unknown usage because a model
-/// may have run; a prepared attempt releases its hold because none did.
-pub fn recover(h: &Harness, id: &str) -> Result<Vec<String>> {
-    // Existing authoritative task recovery runs first; this only reconciles
-    // the goal attempt ledger against the resulting task state.
-    h.recover_expired_lease()?;
-    h.mutate(|snapshot| {
-        let active: Vec<(String, bool)> = snapshot
-            .tasks
-            .tasks
-            .iter()
-            .map(|task| {
-                let held = task.lease.as_ref().is_some_and(|lease| {
-                    parse_timestamp(&lease.expires_at)
-                        .is_some_and(|expires| expires > jiff::Timestamp::now())
-                });
-                (task.id.clone(), held)
-            })
-            .collect();
-        let goal = goal_mut(snapshot, id)?;
-        let mut recovered = Vec::new();
-        for position in 0..goal.executions.len() {
-            let execution = goal.executions[position].clone();
-            if execution.status.is_terminal() {
-                continue;
-            }
-            let task_held = active
-                .iter()
-                .any(|(task, held)| *task == execution.task && *held);
-            if task_held {
-                continue;
-            }
-            if let Some(reservation) = execution.reservation.clone() {
-                if execution.status == ExecutionStatus::Running {
-                    let entry = budget::settle(
-                        goal,
-                        &Settlement {
-                            reservation: reservation.as_str(),
-                            session: execution.session.as_str(),
-                            basis: UsageBasis::Unknown,
-                            input_tokens: 0,
-                            cached_input_tokens: 0,
-                            output_tokens: 0,
-                            model_calls: 1,
-                            attempts: 1,
-                            duration_ms: 0,
-                            note: Some("recovered interrupted execution; usage unknown"),
-                        },
-                    )?;
-                    goal.executions[position].usage_entry = Some(entry.id);
-                } else {
-                    goal.usage
-                        .reservations
-                        .retain(|entry| entry.id != reservation);
-                }
-            }
-            let execution = &mut goal.executions[position];
-            execution.reservation = None;
-            execution.status = ExecutionStatus::Interrupted;
-            execution.finished_at = Some(now_rfc3339());
-            execution.note = Some("recovered after session or lease loss".to_owned());
-            recovered.push(execution.id.clone());
-        }
-        Ok(recovered)
     })
 }

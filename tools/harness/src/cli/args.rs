@@ -8,7 +8,7 @@ use super::GoalCommand;
 use super::context::ContextAction;
 use super::learn::LearnCommand;
 use super::values::{BlockerArg, FailureArg, TierArg};
-use super::{CollabCommand, EcoCommand};
+use super::{CollabCommand, EcoCommand, RouteCommand};
 
 /// AXVORA agentic engineering harness.
 #[derive(Parser, Debug)]
@@ -173,6 +173,11 @@ pub enum Command {
     Agent {
         #[command(subcommand)]
         command: super::agent::AgentCommand,
+    },
+    /// Adaptive capability discovery and routing (recommendation only).
+    Route {
+        #[command(subcommand)]
+        command: RouteCommand,
     },
 }
 

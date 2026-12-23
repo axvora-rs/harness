@@ -6,21 +6,18 @@
 //! remaining budget. It references artifacts by id instead of copying session
 //! history, is bounded, and is validated before it is exported.
 
-use std::collections::BTreeSet;
-
 use serde::Serialize;
 
 use crate::error::{HarnessError, Result};
 use crate::evidence;
-use crate::model::{Goal, GoalPromptRecord, RequirementsFile, SkillLock, Task};
+use crate::model::{GoalPromptRecord, RoutingEvidence};
 use crate::store::{Harness, compact_now, now_rfc3339, sha256_hex};
 
 use super::prompt::{self, PromptMeta, PromptValidation};
-use super::{continuation, progress, review};
+use super::{capability, context_brief, continuation, progress, review};
 
 /// Maximum prompt provenance records kept per goal.
 pub const MAX_PROMPT_RECORDS: usize = 10;
-const MAX_SKILLS: usize = 5;
 
 /// One skill selected for the continuation.
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -39,6 +36,12 @@ pub struct ContinuationPrompt {
     pub session: String,
     pub task: Option<String>,
     pub skills: Vec<SelectedSkill>,
+    /// Bounded routing provenance for this prompt.
+    pub routing: RoutingEvidence,
+    /// Runtime surface selected for this task. Not serialized: the routing
+    /// evidence above is the durable provenance and this is derived from it.
+    #[serde(skip)]
+    pub scope: crate::opencode::TaskScope,
     pub context_fingerprint: String,
     pub generated_at: String,
     pub text: String,
@@ -59,7 +62,26 @@ pub fn compose(h: &Harness, id: &str) -> Result<ContinuationPrompt> {
     let records = evidence::load_all(h)?;
     let fingerprint = progress::fingerprint(&snapshot, &goal, &records);
     let task = continuation::ready_task(&snapshot, &goal, &session).cloned();
-    let skills = select_skills(&h.skills()?, &requirements, &goal, task.as_ref());
+    let lock = h.skills()?;
+    let route = capability::route(h, &lock, &requirements, &goal, task.as_ref())?;
+    let skills: Vec<SelectedSkill> = route
+        .skill_names
+        .iter()
+        .filter_map(|name| {
+            lock.skills
+                .iter()
+                .find(|entry| entry.name == *name)
+                .map(|entry| SelectedSkill {
+                    name: entry.name.clone(),
+                    source: entry.source.clone(),
+                    activation: entry.activation.clone(),
+                })
+        })
+        .collect();
+    let brief = match task.as_ref() {
+        Some(task) => Some(context_brief::brief(h, task)?),
+        None => None,
+    };
     let text = super::render_prompt::render(
         &goal,
         &summary,
@@ -69,6 +91,7 @@ pub fn compose(h: &Harness, id: &str) -> Result<ContinuationPrompt> {
         &gates,
         &session,
         &fingerprint,
+        brief.as_ref(),
     )?;
     let skill_names: Vec<String> = skills.iter().map(|skill| skill.name.clone()).collect();
     let mut artifact = ContinuationPrompt {
@@ -78,6 +101,8 @@ pub fn compose(h: &Harness, id: &str) -> Result<ContinuationPrompt> {
         session: session.clone(),
         task: task.as_ref().map(|task| task.id.clone()),
         skills,
+        routing: route.evidence,
+        scope: route.scope,
         context_fingerprint: fingerprint,
         generated_at: now_rfc3339(),
         text,
@@ -133,6 +158,7 @@ fn record(h: &Harness, artifact: &ContinuationPrompt, skills: &[String]) -> Resu
             goal_revision: artifact.goal_revision,
             fingerprint: artifact.context_fingerprint.clone(),
             skills: skills.to_vec(),
+            routing: Some(artifact.routing.clone()),
             valid: artifact.validation.valid,
             text_sha256: sha256_hex(artifact.text.as_bytes()),
             text_chars: artifact.text.chars().count(),
@@ -144,45 +170,4 @@ fn record(h: &Harness, artifact: &ContinuationPrompt, skills: &[String]) -> Resu
         }
         Ok(())
     })
-}
-
-fn select_skills(
-    lock: &SkillLock,
-    requirements: &RequirementsFile,
-    goal: &Goal,
-    task: Option<&Task>,
-) -> Vec<SelectedSkill> {
-    let in_scope = task
-        .map(|task| vec![task.requirement.clone()])
-        .unwrap_or_else(|| goal.requirements.clone());
-    let tags: BTreeSet<&str> = in_scope
-        .iter()
-        .filter_map(|id| requirements.by_id(id))
-        .flat_map(|requirement| requirement.tags.iter().map(String::as_str))
-        .collect();
-    let mut names: Vec<String> = Vec::new();
-    for route in &lock.routes {
-        if !tags.contains(route.tag.as_str()) {
-            continue;
-        }
-        for skill in &route.skills {
-            if !names.contains(skill) {
-                names.push(skill.clone());
-            }
-        }
-    }
-    names.truncate(MAX_SKILLS);
-    names
-        .into_iter()
-        .filter_map(|name| {
-            lock.skills
-                .iter()
-                .find(|entry| entry.name == name)
-                .map(|entry| SelectedSkill {
-                    name: entry.name.clone(),
-                    source: entry.source.clone(),
-                    activation: entry.activation.clone(),
-                })
-        })
-        .collect()
 }

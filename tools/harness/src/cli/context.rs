@@ -53,7 +53,7 @@ pub enum ContextAction {
     Evaluate,
 }
 
-use super::{print_json, Harness, HarnessError, Result};
+use super::{Harness, HarnessError, Result, print_json};
 
 pub(super) fn dispatch(
     h: &Harness,

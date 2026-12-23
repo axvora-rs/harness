@@ -21,6 +21,7 @@ mod lifecycle;
 mod plugin;
 mod recipe;
 mod records;
+mod route;
 mod session;
 mod spec;
 mod topology;
@@ -30,6 +31,7 @@ pub use args::*;
 pub use collab::CollabCommand;
 pub use eco::EcoCommand;
 pub use goal::GoalCommand;
+pub use route::RouteCommand;
 pub use values::*;
 
 pub(crate) fn print_json<T: Serialize>(value: &T) -> Result<()> {

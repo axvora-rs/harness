@@ -5,9 +5,6 @@
 //! live here; repository tasks and evidence never move.
 
 use std::collections::BTreeSet;
-use std::io::ErrorKind;
-
-use serde::Deserialize;
 
 use crate::collaboration::{id_stamp, retention_cutoff};
 use crate::error::{HarnessError, Result};
@@ -15,6 +12,7 @@ use crate::learning::sanitize::sanitize_text;
 use crate::model::{FabricMessage, MailboxRecord, MessageKind, PendingMessage, Recipient};
 use crate::store::{now_rfc3339, parse_json_file};
 
+use super::recipient::validate_recipient;
 use super::session::require_session;
 use super::{EcoConfig, EcoSession, Ecosystem, EcosystemState, SessionStatus};
 
@@ -224,34 +222,6 @@ impl Ecosystem {
             Ok(outcome)
         })
     }
-
-    /// Repositories that depend on `repo`, from the generated graph.
-    pub fn dependents_of(&self, repo: &str) -> Result<Vec<String>> {
-        #[derive(Deserialize)]
-        struct Graph {
-            #[serde(default)]
-            workspace_edges: Vec<Edge>,
-        }
-        #[derive(Deserialize)]
-        struct Edge {
-            from_repository: String,
-            to_repository: String,
-        }
-        let path = self.root().join("ecosystem.json");
-        match parse_json_file::<Graph>(&path) {
-            Ok(graph) => {
-                let mut repos = BTreeSet::new();
-                for edge in graph.workspace_edges {
-                    if edge.to_repository == repo {
-                        repos.insert(edge.from_repository);
-                    }
-                }
-                Ok(repos.into_iter().collect())
-            }
-            Err(HarnessError::Io(error)) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
-            Err(error) => Err(error),
-        }
-    }
 }
 
 fn agent_of(state: &EcosystemState, session: &str) -> Result<String> {
@@ -354,43 +324,12 @@ fn enqueue(
     state
         .coordination
         .prune(config.max_records, &retention_cutoff(config.retention_days));
+    if state.coordination.records.len() > config.max_records {
+        return Err(HarnessError::Budget(format!(
+            "ecosystem mailbox is full ({} records) of unacknowledged messages; acknowledge mail before sending more",
+            config.max_records
+        )));
+    }
     state.coordination.updated_at = now;
     Ok(id)
-}
-
-fn validate_recipient(state: &EcosystemState, to: &Recipient, sender: &str) -> Result<()> {
-    match to {
-        Recipient::Broadcast => Ok(()),
-        Recipient::Agent { agent } => {
-            let matches: Vec<&EcoSession> = state
-                .sessions
-                .values()
-                .filter(|session| session.agent == *agent && session.status != SessionStatus::Left)
-                .collect();
-            match matches.len() {
-                0 => Err(HarnessError::Usage(format!(
-                    "unknown agent recipient {agent:?}"
-                ))),
-                1 if matches[0].session == sender => {
-                    Err(HarnessError::Usage("cannot message yourself".to_owned()))
-                }
-                1 => Ok(()),
-                _ => Err(HarnessError::Usage(format!(
-                    "agent {agent:?} is ambiguous across repositories; address session:<id>"
-                ))),
-            }
-        }
-        Recipient::Session { session } => match state.sessions.get(session) {
-            Some(target) if target.session == sender => {
-                Err(HarnessError::Usage("cannot message yourself".to_owned()))
-            }
-            Some(target) if target.status == SessionStatus::Left => Err(HarnessError::Usage(
-                format!("session {session:?} has left the ecosystem"),
-            )),
-            Some(_) => Ok(()),
-            None => Err(HarnessError::Usage(format!(
-                "unknown session recipient {session:?}"
-            ))),
-        },
-    }
 }

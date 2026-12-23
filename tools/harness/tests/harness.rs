@@ -76,6 +76,123 @@ fn init_is_idempotent() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[test]
+fn status_reports_persistent_goals() -> Result<(), Box<dyn std::error::Error>> {
+    use axvora_harness::goal::{self, AcceptanceSpec, CreateRequest};
+    use axvora_harness::model::BlockerKind;
+
+    let temp = tempfile::tempdir()?;
+    store::init(temp.path())?;
+    let harness = store::Harness::open(temp.path())?;
+
+    let empty = axvora_harness::audit::status(&harness)?;
+    assert!(empty.goal_counts.is_empty());
+    assert_eq!(empty.open_goal_blockers, 0);
+
+    let goal = goal::create(
+        &harness,
+        CreateRequest {
+            title: "Status goal".to_owned(),
+            objective: "Make persistent goals visible in status".to_owned(),
+            requirements: Vec::new(),
+            acceptance: vec![AcceptanceSpec {
+                statement: "status lists the goal".to_owned(),
+                requirement: None,
+                gate: None,
+            }],
+            repositories: Vec::new(),
+            paths: Vec::new(),
+            token_limit: None,
+            model_call_limit: None,
+            attempt_limit: None,
+            duration_limit_secs: None,
+        },
+    )?;
+
+    let report = axvora_harness::audit::status(&harness)?;
+    assert_eq!(report.goal_counts.get("draft"), Some(&1));
+    assert_eq!(report.open_goal_blockers, 0);
+
+    goal::block(
+        &harness,
+        &goal.id,
+        BlockerKind::External,
+        "waiting on upstream",
+        None,
+    )?;
+    let blocked = axvora_harness::audit::status(&harness)?;
+    assert_eq!(blocked.goal_counts.get("draft"), Some(&1));
+    assert_eq!(blocked.open_goal_blockers, 1);
+    Ok(())
+}
+
+#[test]
+fn handoff_preserves_persistent_goals() -> Result<(), Box<dyn std::error::Error>> {
+    use axvora_harness::goal::{self, AcceptanceSpec, CreateRequest};
+    use axvora_harness::model::BlockerKind;
+
+    let temp = tempfile::tempdir()?;
+    store::init(temp.path())?;
+    let harness = store::Harness::open(temp.path())?;
+
+    let goal = goal::create(
+        &harness,
+        CreateRequest {
+            title: "Handoff goal".to_owned(),
+            objective: "Carry goal state across sessions".to_owned(),
+            requirements: Vec::new(),
+            acceptance: vec![AcceptanceSpec {
+                statement: "handoff lists the goal".to_owned(),
+                requirement: None,
+                gate: None,
+            }],
+            repositories: Vec::new(),
+            paths: Vec::new(),
+            token_limit: Some(10_000),
+            model_call_limit: None,
+            attempt_limit: None,
+            duration_limit_secs: None,
+        },
+    )?;
+    let active = goal::activate(&harness, &goal.id, "test", Some("bounded pilot"))?;
+    assert_eq!(active.status.as_str(), "active");
+
+    harness.write_handoff(&[])?;
+    let handoff_path = temp.path().join(".harness/handoff.md");
+    let handoff = std::fs::read_to_string(&handoff_path)?;
+    assert!(
+        handoff.contains(&goal.id),
+        "handoff is missing the goal id:\n{handoff}"
+    );
+    assert!(
+        handoff.contains("[active]"),
+        "handoff is missing the goal status:\n{handoff}"
+    );
+    assert!(
+        handoff.contains("tokens 0/10000"),
+        "handoff is missing the goal budget use:\n{handoff}"
+    );
+
+    goal::block(
+        &harness,
+        &goal.id,
+        BlockerKind::External,
+        "waiting on upstream",
+        None,
+    )?;
+    harness.write_handoff(&[])?;
+    let blocked = std::fs::read_to_string(&handoff_path)?;
+    assert!(
+        blocked.contains("[blocked]"),
+        "handoff is missing the blocked status:\n{blocked}"
+    );
+    assert!(
+        blocked.contains("waiting on upstream"),
+        "handoff is missing the open goal blocker:\n{blocked}"
+    );
+    Ok(())
+}
+
+#[test]
 fn handoff_ends_session_and_resume_starts_a_fresh_budget() -> Result<(), Box<dyn std::error::Error>>
 {
     let temp = tempfile::tempdir()?;

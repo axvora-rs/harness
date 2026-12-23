@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use super::error::OpenCodeError;
+use super::scope::TaskScope;
 use super::{DEFAULT_BINARY, DEFAULT_MAX_OUTPUT_BYTES, DEFAULT_TIMEOUT};
 
 /// How a run uses an OpenCode session.
@@ -48,6 +49,9 @@ pub struct OpenCodeConfig {
     pub(super) worktree: bool,
     pub(super) timeout: Duration,
     pub(super) max_output_bytes: usize,
+    /// Bounded capability surface for this run. `None` means the adapter's
+    /// minimal default: no skills, MCP servers, plugins, or native tools.
+    pub(super) scope: Option<TaskScope>,
 }
 
 impl Default for OpenCodeConfig {
@@ -64,6 +68,7 @@ impl Default for OpenCodeConfig {
             worktree: false,
             timeout: DEFAULT_TIMEOUT,
             max_output_bytes: DEFAULT_MAX_OUTPUT_BYTES,
+            scope: None,
         }
     }
 }
@@ -145,6 +150,19 @@ impl OpenCodeConfig {
     pub fn with_max_output_bytes(mut self, bytes: usize) -> Self {
         self.max_output_bytes = bytes;
         self
+    }
+
+    /// Expose exactly the capabilities selected for this task.
+    #[must_use]
+    pub fn with_scope(mut self, scope: TaskScope) -> Self {
+        self.scope = Some(scope);
+        self
+    }
+
+    /// The task scope, or the adapter's empty default.
+    #[must_use]
+    pub fn scope(&self) -> TaskScope {
+        self.scope.clone().unwrap_or_default()
     }
 }
 

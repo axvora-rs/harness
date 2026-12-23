@@ -4,7 +4,7 @@ use std::process::Command;
 
 use crate::error::Result;
 use crate::evidence;
-use crate::model::{EvidenceStatus, TaskStatus};
+use crate::model::{EvidenceStatus, Goal, TaskStatus};
 use crate::store::{Harness, now_rfc3339};
 
 /// Render the handoff document.
@@ -46,6 +46,44 @@ pub fn render(h: &Harness, notes: &[String]) -> Result<String> {
         .collect::<Vec<_>>()
         .join(", ");
     out.push_str(&format!("- Task states: {summary}\n\n"));
+
+    out.push_str("## Goals\n\n");
+    let mut live_goals = snapshot
+        .state
+        .goals
+        .goals
+        .iter()
+        .filter(|goal| !goal.status.is_terminal())
+        .peekable();
+    if live_goals.peek().is_none() {
+        out.push_str("- None.\n");
+    } else {
+        for goal in live_goals {
+            out.push_str(&format!(
+                "- `{}` {} [{}]\n",
+                goal.id,
+                goal.title,
+                goal.status.as_str()
+            ));
+            if let Some(reason) = &goal.status_reason {
+                out.push_str(&format!("  - Reason: {reason}\n"));
+            }
+            out.push_str(&format!("  - Budget: {}\n", budget_summary(goal)));
+            let mut blockers = goal.open_blockers().peekable();
+            if blockers.peek().is_none() {
+                out.push_str("  - Open blockers: none\n");
+            } else {
+                out.push_str("  - Open blockers:\n");
+                for blocker in blockers {
+                    out.push_str(&format!(
+                        "    - `{}` [{:?}]: {}\n",
+                        blocker.id, blocker.kind, blocker.reason
+                    ));
+                }
+            }
+        }
+    }
+    out.push('\n');
 
     out.push_str("## Active task\n\n");
     match active_task.as_ref().and_then(|id| snapshot.tasks.by_id(id)) {
@@ -227,6 +265,27 @@ pub fn render(h: &Harness, notes: &[String]) -> Result<String> {
         }
     }
     Ok(out)
+}
+
+/// One-line budget use for a goal: consumed plus reserved tokens and calls.
+fn budget_summary(goal: &Goal) -> String {
+    let tokens = goal.usage.committed_tokens();
+    let calls = goal.usage.committed_calls();
+    let tokens_part = match goal.budget.token_limit {
+        Some(limit) => format!(
+            "tokens {tokens}/{limit} ({} remaining)",
+            limit.saturating_sub(tokens)
+        ),
+        None => format!("tokens {tokens} (no limit)"),
+    };
+    let calls_part = match goal.budget.model_call_limit {
+        Some(limit) => format!("calls {calls}/{limit}"),
+        None => format!("calls {calls}"),
+    };
+    format!(
+        "{tokens_part}, {calls_part}, attempts {}",
+        goal.usage.attempts
+    )
 }
 
 fn git_status(root: &std::path::Path) -> Option<Vec<String>> {

@@ -61,6 +61,9 @@ pub enum MockMode {
     Failure,
     Sleep,
     NoUsage,
+    /// Copy the generated run configuration into `opencode-capture/` before
+    /// succeeding, so a test can inspect what the runtime actually received.
+    Capture,
 }
 
 /// Write an executable mock `opencode` CLI.
@@ -78,6 +81,9 @@ pub fn mock_opencode(directory: &Path, mode: MockMode) -> PathBuf {
             "printf '%s\\n' '{\"type\":\"text\",\"sessionID\":\"ses_mock\",\"part\":{\"type\":\"text\",\"text\":\"ok\"}}'\nexit 0\n"
                 .to_owned()
         }
+        MockMode::Capture => format!(
+            "rm -rf \"$PWD/opencode-capture\"\nmkdir -p \"$PWD/opencode-capture\"\ncp -R \"$OPENCODE_CONFIG_DIR\"/. \"$PWD/opencode-capture\"/\nprintf '%s' \"$OPENCODE_CONFIG_CONTENT\" > \"$PWD/opencode-capture/document.json\"\n{events}exit 0\n"
+        ),
     };
     let script = format!(
         "#!/bin/sh\ncase \"$1\" in\n  --version) printf 'opencode v0.0.0-mock\\n'; exit 0;;\n  models) printf 'ollama/test:1b\\n'; exit 0;;\nesac\n{tail}"
@@ -87,6 +93,7 @@ pub fn mock_opencode(directory: &Path, mode: MockMode) -> PathBuf {
         MockMode::Failure => "opencode-failure",
         MockMode::Sleep => "opencode-sleep",
         MockMode::NoUsage => "opencode-no-usage",
+        MockMode::Capture => "opencode-capture",
     });
     fs::write(&path, script).unwrap_or_else(|error| panic!("{error}"));
     let mut permissions = fs::metadata(&path)

@@ -8,9 +8,11 @@
 //! exact durable condition to wait for, and never spends model tokens polling.
 
 mod budget;
+mod capability;
 mod commands;
 mod completion;
 mod compose;
+mod context_brief;
 mod continuation;
 mod coordination;
 mod decide;
@@ -19,6 +21,7 @@ mod ledger;
 mod lifecycle;
 mod progress;
 mod prompt;
+mod recovery;
 mod render_prompt;
 mod review;
 mod runtime;
@@ -36,7 +39,7 @@ pub use coordination::{
 };
 pub use decide::{DecisionReport, complete, decide as decide_round, verify};
 pub use execute::{
-    ExecutionTicket, FinishReport, FinishRequest, MAX_EXECUTIONS, Outcome, begin, finish, recover,
+    ExecutionTicket, FinishReport, FinishRequest, MAX_EXECUTIONS, Outcome, begin, finish,
 };
 pub use ledger::{Charge, increase as increase_budget, reserve as reserve_budget, settle};
 pub use lifecycle::{activate as activate_lifecycle, transition};
@@ -44,7 +47,6 @@ pub use progress::{BreakerReason, ProgressClass, RoundOutcome, breaker, fingerpr
 pub use prompt::{
     PromptFinding, PromptMeta, PromptValidation, Severity, validate as validate_prompt,
 };
+pub use recovery::recover;
 pub use review::{SessionReview, review};
-pub use runtime::{
-    RunOutcome, RunRequest, require_runtime, run as run_runtime, usage_basis,
-};
+pub use runtime::{RunOutcome, RunRequest, require_runtime, run as run_runtime, usage_basis};
