@@ -12,20 +12,27 @@ shared request/response types.
 
 | Component | Implementation |
 |---|---|
-| Task Orchestrator | `tools/harness/src/tasks.rs`, `graph.rs` |
-| Requirements Registry | `.harness/requirements.toml`, `model.rs` |
-| Persistent State Engine | `.harness/{tasks,state,blockers}.json`, `store.rs` (lock, write-ahead snapshot journal, recovery) |
-| Context Engine | `context.rs` |
+| Task Orchestrator | `tasks/`, `graph.rs` |
+| Requirements Registry | `.harness/requirements.toml`, `model/` |
+| Capability Discovery | `capability/`, `.harness/capabilities.toml` |
+| Capability Verification | `capability/verify.rs`, Cargo metadata and crate source |
+| Specification Engine | `spec/` (parse, validate, plan, task bundles, merge) |
+| Recipe Engine | `recipe/`, `.harness/recipes.toml`, template rendering |
+| Topology Validator | `topology/`, `.harness/topology.toml` |
+| Persistent State Engine | `.harness/{tasks,state,blockers}.json`, `store/` (lock, write-ahead snapshot journal, recovery) |
+| Context Engine | `context/` |
 | Skill Router | `.harness/skill-lock.json`, `context::route` |
-| Execution Engine | `gates.rs` (bounded subprocess execution) |
-| Quality Gate Engine | `.harness/quality-gates.toml`, `gates.rs`, `tasks::verify` |
+| Execution Engine | `gates.rs`, `subprocess.rs` (bounded subprocess execution) |
+| Quality Gate Engine | `.harness/quality-gates.toml`, `gates.rs`, `tasks/verify.rs` |
 | Architecture Validator | optional project-defined `architecture` gate |
 | Security Validator | gates `deny`, `audit`, `security-scan`, `host-security-tests` |
 | Evidence Store | `.harness/evidence/`, `evidence.rs` |
 | Review Engine | `review.rs`, with optional project-specific reviewer prompts |
-| Evaluation Framework | `evaluate.rs`, `tools/harness/tests/harness.rs` |
-| Optional local model APIs | `decision.rs`, `inference.rs` (`ollama` or `unsloth` feature) |
-| Session Recovery | `store.rs` (leases, backups), `handoff.rs` |
+| Evaluation Framework | `evaluate/`, `tools/harness/tests/harness.rs` |
+| Optional local model APIs | `decision/`, `inference/` (`ollama` or `unsloth` feature) |
+| Agent Runtime, Routing, Execution | `agents/` (OpenCode adapter, registry, deterministic routing, execution records) |
+| Learning Engine | `learning/`, `.harness/learning/` |
+| Session Recovery | `store/` (leases, backups), `handoff.rs` |
 | Continuous Improvement | `.harness/lessons.json`, `.harness/blockers.json` |
 
 ## Data flow
@@ -57,6 +64,11 @@ requirements.toml ──sync──▶ tasks.json ──start──▶ lease + se
   have completion budgets; leases expire.
 - **Portable.** State lives in the repository, so Codex, OpenCode, CI, and a human
   share one record.
+- **Structure is tested, not just reviewed.** `tests/architecture.rs` enforces a
+  file-length ratchet (400 lines, with an explicit list that may only shrink),
+  acyclic top-level module dependencies, and dependency direction: core
+  capabilities never depend on the CLI or provider process adapters, and the
+  data model depends on no state or transport layer.
 
 ## Repository layout
 
