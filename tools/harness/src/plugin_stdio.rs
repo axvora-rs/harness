@@ -107,10 +107,11 @@ impl StdioPlugin {
     ) -> Result<Self, PluginError> {
         let read_paths =
             crate::sandbox::effective_read_paths(&policy.read_paths, program, args, workdir);
+        let write_paths = crate::sandbox::effective_write_paths(&policy.write_paths);
         let canonical = SandboxPolicy {
             read_paths: crate::sandbox::canonicalize_paths(&read_paths)
                 .map_err(PluginError::Sandbox)?,
-            write_paths: crate::sandbox::canonicalize_paths(&policy.write_paths)
+            write_paths: crate::sandbox::canonicalize_paths(&write_paths)
                 .map_err(PluginError::Sandbox)?,
             network: policy.network,
         };

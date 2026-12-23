@@ -8,9 +8,10 @@
 //!   directories aborts dyld on current macOS, so reads stay broad
 //!   (same posture as Anthropic's sandbox-runtime default).
 //! - **Linux** (feature `sandbox-landlock`): Landlock ruleset applied in
-//!   the child via `pre_exec` — read confinement to `read_paths` plus
-//!   execute/read of the program tree, write confinement to
-//!   `write_paths`, all TCP connect/bind denied unless network allowed.
+//!   the child via the sandbox-runner helper — read confinement to
+//!   `read_paths` plus execute/read of the program tree, write confinement
+//!   to `write_paths` (always including `/dev/null`, matching macOS), all
+//!   TCP connect/bind denied unless network allowed.
 //! - **Other platforms / missing feature**: unsupported, fail closed.
 //!
 //! A sandbox that cannot be applied is an error, never a silent spawn.
@@ -66,35 +67,35 @@ pub fn effective_read_paths(
     #[cfg(all(target_os = "linux", feature = "sandbox-landlock"))]
     {
         let mut read_paths = policy_reads.to_vec();
-        for root in ["/usr", "/bin", "/lib", "/lib64", "/etc"] {
+        for root in ["/usr", "/bin", "/lib", "/lib64", "/etc", "/dev"] {
             let path = PathBuf::from(root);
             if path.is_dir() {
                 read_paths.push(path);
             }
         }
-        if let Some(resolved) = crate::plugin_policy::resolve_program(program) {
-            if let Some(parent) = resolved.parent() {
-                read_paths.push(parent.to_path_buf());
-            }
+        if let Some(resolved) = crate::plugin_policy::resolve_program(program)
+            && let Some(parent) = resolved.parent()
+        {
+            read_paths.push(parent.to_path_buf());
         }
-        if let Some(workdir) = workdir {
-            if workdir.is_dir() {
-                read_paths.push(workdir.to_path_buf());
-            }
+        if let Some(workdir) = workdir
+            && workdir.is_dir()
+        {
+            read_paths.push(workdir.to_path_buf());
         }
         for arg in args {
             let arg_path = std::path::Path::new(arg);
             if !arg_path.is_absolute() {
                 continue;
             }
-            if let Ok(canonical_arg) = arg_path.canonicalize() {
-                if let Some(parent) = canonical_arg.parent() {
-                    read_paths.push(parent.to_path_buf());
-                }
-            } else if let Some(parent) = arg_path.parent() {
-                if parent.is_dir() {
-                    read_paths.push(parent.to_path_buf());
-                }
+            if let Ok(canonical_arg) = arg_path.canonicalize()
+                && let Some(parent) = canonical_arg.parent()
+            {
+                read_paths.push(parent.to_path_buf());
+            } else if let Some(parent) = arg_path.parent()
+                && parent.is_dir()
+            {
+                read_paths.push(parent.to_path_buf());
             }
         }
         read_paths.sort();
@@ -108,15 +109,40 @@ pub fn effective_read_paths(
     }
 }
 
+/// Expand CLI sandbox write paths for Linux Landlock.
+///
+/// macOS Seatbelt always allows writes to `/dev/null|stdout|stderr`. Landlock
+/// has no such default, so shell plugins that redirect to `/dev/null` exit
+/// immediately. Merge `/dev/null` only (stable char device; `/dev/stdout` and
+/// `/dev/stderr` are process-relative and must not be resolved in the parent).
+/// Other platforms leave caller paths unchanged.
+pub fn effective_write_paths(policy_writes: &[PathBuf]) -> Vec<PathBuf> {
+    #[cfg(all(target_os = "linux", feature = "sandbox-landlock"))]
+    {
+        let mut write_paths = policy_writes.to_vec();
+        let null_device = PathBuf::from("/dev/null");
+        if null_device.exists() {
+            write_paths.push(null_device);
+        }
+        write_paths.sort();
+        write_paths.dedup();
+        write_paths
+    }
+    #[cfg(not(all(target_os = "linux", feature = "sandbox-landlock")))]
+    {
+        policy_writes.to_vec()
+    }
+}
+
 /// Canonicalize policy paths; any failure denies the spawn (fail closed).
+///
+/// Directories become path-beneath trees; files and device nodes (e.g.
+/// `/dev/null`) become single-node Landlock rules. Successful `canonicalize`
+/// is the existence gate for every entry.
 pub fn canonicalize_paths(paths: &[PathBuf]) -> Result<Vec<PathBuf>, SandboxError> {
     let mut out = Vec::with_capacity(paths.len());
     for path in paths {
-        let canonical = path.canonicalize().map_err(|_| SandboxError::InvalidPath)?;
-        if !canonical.is_dir() {
-            return Err(SandboxError::InvalidPath);
-        }
-        out.push(canonical);
+        out.push(path.canonicalize().map_err(|_| SandboxError::InvalidPath)?);
     }
     Ok(out)
 }
@@ -253,5 +279,16 @@ mod tests {
             canonicalize_paths(&[PathBuf::from("/definitely/not/here")]),
             Err(SandboxError::InvalidPath)
         );
+    }
+
+    #[test]
+    fn null_device_canonicalizes() {
+        match canonicalize_paths(&[PathBuf::from("/dev/null")]) {
+            Ok(paths) => {
+                assert_eq!(paths.len(), 1);
+                assert!(paths[0].ends_with("null"));
+            }
+            Err(error) => panic!("/dev/null must canonicalize: {error}"),
+        }
     }
 }

@@ -1,8 +1,9 @@
 #!/bin/bash
 # Sandbox probe: attempts operations per stdin line.
 # Usage: sandbox_probe.sh <port> <write_denied> <write_allowed> <read_denied>
-# Deliberately avoids /dev/null redirects (sandbox denies writes there
-# unless explicitly allowed) and writes diagnostics to stderr (discarded).
+# Avoids /dev/null redirects so write probes stay on the explicit
+# allow/deny paths under test; stderr diagnostics are discarded by the
+# harness transport.
 port=$1
 write_denied=$2
 write_allowed=$3
