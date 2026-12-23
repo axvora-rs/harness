@@ -22,11 +22,23 @@ fn skip_if_env_unavailable(code: i32, stderr: &str) -> bool {
             || stderr.contains("plugin stdio operation failed")
             || stderr.contains("failed to spawn plugin process"))
     {
-        eprintln!("skipping: plugin runtime unavailable in this environment: {stderr}");
+        if std::env::var_os("HARNESS_REQUIRE_EXTERNALS").is_some() {
+            panic!("plugin runtime unavailable in a mandatory environment: {stderr}");
+        }
+        eprintln!("SKIPPED: plugin runtime unavailable in this environment: {stderr}");
         return true;
     }
     false
 }
+
+/// A plugin runtime is an external prerequisite, like a database in the
+/// conformance tests. Its absence must not turn into a policy bypass: the
+/// allowlist check still runs and still denies an unresolvable program.
+fn runtime_installed(program: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
+}
+
 fn run(args: &[&str]) -> (i32, String, String) {
     let output = cli().args(args).output().expect("cli runs");
     (
@@ -63,6 +75,13 @@ fn cli_negotiates_with_allowlisted_python_plugin() {
 
 #[test]
 fn cli_negotiates_with_allowlisted_node_plugin() {
+    if !runtime_installed("node") {
+        if std::env::var_os("HARNESS_REQUIRE_EXTERNALS").is_some() {
+            panic!("node is required but was not found on PATH");
+        }
+        eprintln!("SKIPPED: node is not installed in this environment");
+        return;
+    }
     let script = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/typescript_plugin.ts")
         .to_string_lossy()

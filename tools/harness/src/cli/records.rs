@@ -1,10 +1,9 @@
 use std::time::{Duration, SystemTime};
 
 use super::{
-    EvidenceCommand, Harness, HarnessError, LessonCommand, Result, TaskCommand, TaskStatus,
-    print_json,
+    EvidenceCommand, Harness, HarnessError, LessonCommand, Result, TaskCommand, print_json,
 };
-use crate::model::Lesson;
+use crate::model::{Lesson, TaskStatus};
 
 pub(super) fn task_command(h: &Harness, command: TaskCommand, json: bool) -> Result<()> {
     match command {

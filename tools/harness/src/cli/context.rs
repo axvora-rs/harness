@@ -1,4 +1,59 @@
-use super::{ContextAction, Harness, HarnessError, Result, print_json};
+use clap::Subcommand;
+
+/// Context Engine subcommands.
+#[derive(Subcommand, Debug)]
+pub enum ContextAction {
+    /// Initialize context engine state and directories.
+    Init,
+    /// Build or re-index code and documentation.
+    Index {
+        /// Also (re)build the optional embedding index for semantic reranking.
+        #[arg(long)]
+        embeddings: bool,
+    },
+    /// Incrementally update indexes based on git-diff and file hashes.
+    Update,
+    /// Show context engine status, index freshness, and graph scale.
+    Status,
+    /// Search code symbols, docs, and knowledge graph using hybrid RRF.
+    Query {
+        query: String,
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+        /// Rerank results with the embedding index (requires the ollama build).
+        #[arg(long)]
+        semantic: bool,
+    },
+    /// Generate a token-budgeted repository map (LOD 0-4).
+    Map {
+        #[arg(default_value_t = 2)]
+        lod: u8,
+    },
+    /// Perform change impact analysis on a module or symbol.
+    Impact {
+        target: String,
+        #[arg(long, default_value_t = 2)]
+        depth: usize,
+    },
+    /// Assemble a task-specific context package.
+    Task {
+        task: Option<String>,
+        #[arg(long)]
+        profile: Option<String>,
+    },
+    /// Safely compact session state and handoff into structured persistent memory.
+    Compact,
+    /// Show token usage and tool output optimization analytics.
+    Usage,
+    /// Run reproducible context optimization benchmarks.
+    Benchmark,
+    /// Validate context engine health and tool availability.
+    Doctor,
+    /// Run comprehensive context evaluation comparing pipelines.
+    Evaluate,
+}
+
+use super::{print_json, Harness, HarnessError, Result};
 
 pub(super) fn dispatch(
     h: &Harness,
@@ -16,7 +71,7 @@ pub(super) fn dispatch(
                 println!("{msg}");
             }
         }
-        Some(ContextAction::Index) => {
+        Some(ContextAction::Index { embeddings }) => {
             let summary = crate::context::index_all(h.root())?;
             if json {
                 print_json(&summary)?;
@@ -30,6 +85,25 @@ pub(super) fn dispatch(
                     "  Fingerprinted files: {}",
                     summary.total_files_fingerprinted
                 );
+            }
+            if embeddings {
+                let cfg = crate::context::load_config(h.root())?;
+                let update = crate::context::update_embedding_index(
+                    h.root(),
+                    &cfg.embeddings.model,
+                    cfg.embeddings.max_chars,
+                )?;
+                let index = &update.index;
+                if json {
+                    print_json(&serde_json::json!({
+                        "status": "ok", "entries": index.len(),
+                        "dimensions": index.dimensions, "files": index.file_count(),
+                        "embedding_model": index.model, "reused": update.reused,
+                        "embedded": update.embedded, "removed": update.removed,
+                    }))?;
+                } else {
+                    println!("{update}");
+                }
             }
         }
         Some(ContextAction::Update) => {
@@ -81,7 +155,11 @@ pub(super) fn dispatch(
                 );
             }
         }
-        Some(ContextAction::Query { query, limit }) => {
+        Some(ContextAction::Query {
+            query,
+            limit,
+            semantic: semantic_query,
+        }) => {
             let cfg = crate::context::load_config(h.root())?;
             let semantic = crate::context::SemanticIndex::load(h.root())?;
             let doc_idx = crate::context::DocIndex::load(h.root())?;
@@ -96,6 +174,34 @@ pub(super) fn dispatch(
                 graph.as_ref(),
                 Some(&dirty_vec),
             );
+            let embedding_index = if semantic_query {
+                Some(
+                    crate::context::EmbeddingIndex::load(h.root())?.ok_or_else(|| {
+                        HarnessError::State(
+                            "embedding index missing; run `context index --embeddings`".to_string(),
+                        )
+                    })?,
+                )
+            } else {
+                None
+            };
+            let query_vector = match embedding_index.as_ref() {
+                Some(index) if crate::context::text::needs_embedding(&query) => {
+                    let embedder = crate::context::local_embedder(&cfg.embeddings.model)?;
+                    Some(crate::context::embed_query(
+                        embedder.as_ref(),
+                        &query,
+                        index,
+                    )?)
+                }
+                _ => None,
+            };
+            let retriever = match (embedding_index.as_ref(), query_vector.as_deref()) {
+                (Some(index), Some(vector)) => {
+                    retriever.with_embedding(index, vector, cfg.embeddings.weight)
+                }
+                _ => retriever,
+            };
             let results = retriever.query(&query, limit);
 
             if json {
