@@ -5,13 +5,16 @@
 //! removed when the run finishes. The caller's global OpenCode configuration is
 //! never written or removed.
 
-use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+#[cfg(target_os = "macos")]
+use std::ffi::OsString;
+#[cfg(target_os = "macos")]
+use std::process::Command;
 
 use super::config::OpenCodeConfig;
 use super::error::OpenCodeError;

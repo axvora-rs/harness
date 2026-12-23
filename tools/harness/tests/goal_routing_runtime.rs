@@ -80,7 +80,7 @@ const SKILL_LOCK: &str = r#"{
   "schema": 1,
   "skills": [
     {"name": "tenancy", "source": "project:.agents/skills/tenancy", "scope": "project", "compatibility": [], "activation": ["tenancy"], "review": "local-repository", "limitations": []},
-    {"name": "audit", "source": "project:.agents/skills/audit", "scope": "project", "compatibility": [], "activation": ["tenancy"], "review": "local-repository", "limitations": [], "dependencies": ["skill:tenancy"]}
+    {"name": "audit", "source": "project:.agents/skills/audit", "scope": "project", "compatibility": [], "activation": ["tenancy", "dep:skill:tenancy"], "review": "local-repository", "limitations": []}
   ],
   "routes": [{"tag": "tenancy", "skills": ["audit"]}]
 }"#;
