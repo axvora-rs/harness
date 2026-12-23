@@ -2,7 +2,10 @@
 
 use std::{fs, time::Duration};
 
-use axvora_harness::opencode::{OpenCodeConfig, OpenCodeDataPolicy, OpenCodeRunner};
+use axvora_harness::opencode::{
+    OpenCodeConfig, OpenCodeCost, OpenCodeDataPolicy, OpenCodeError, OpenCodePrivacy,
+    OpenCodeRunner,
+};
 
 /// Opt-in local runtime check. It uses only an explicitly configured model and
 /// an isolated temporary project with a no-tools agent profile.
@@ -72,4 +75,34 @@ fn local_opencode_run_returns_json_events_and_usage() {
         .unwrap_or_else(|| panic!("OpenCode reports token usage"));
     assert!(usage.input_tokens > 0);
     assert!(usage.output_tokens > 0);
+}
+
+#[test]
+fn external_execution_requires_an_explicit_nonlocal_provider() {
+    let root = std::env::current_dir().unwrap_or_else(|error| panic!("cwd: {error}"));
+    let unnamed = OpenCodeConfig::default()
+        .with_project_root(&root)
+        .with_model("opencode/probe")
+        .with_data_policy(OpenCodeDataPolicy::ExternalAuthorized);
+    let local_as_external = OpenCodeConfig::default()
+        .with_project_root(&root)
+        .with_model("ollama/probe")
+        .with_data_policy(OpenCodeDataPolicy::ExternalAuthorized)
+        .with_external_provider("ollama");
+    for config in [unnamed, local_as_external] {
+        assert!(matches!(
+            OpenCodeRunner::new(config),
+            Err(OpenCodeError::InvalidConfig)
+        ));
+    }
+    let runner = OpenCodeRunner::new(
+        OpenCodeConfig::default()
+            .with_project_root(root)
+            .with_model("opencode/probe")
+            .with_data_policy(OpenCodeDataPolicy::ExternalAuthorized)
+            .with_external_provider("opencode"),
+    )
+    .unwrap_or_else(|error| panic!("explicit external provider is valid: {error}"));
+    assert_eq!(runner.metadata().privacy, OpenCodePrivacy::ExternalProvider);
+    assert_eq!(runner.metadata().cost, OpenCodeCost::Unknown);
 }

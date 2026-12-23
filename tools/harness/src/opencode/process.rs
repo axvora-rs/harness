@@ -1,8 +1,7 @@
 use std::{
-    fs,
-    io::{self, Read},
+    fs, io,
     path::PathBuf,
-    process::{Child, Command, ExitStatus, Stdio},
+    process::{Child, ExitStatus},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -10,6 +9,8 @@ use std::{
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
+
+use crate::subprocess::{join_reader, terminate};
 
 use super::{OpenCodeError, OpenCodeEvent, OpenCodeUsage, parse_events};
 
@@ -122,8 +123,8 @@ impl OpenCodeProcess {
     }
 
     fn collect(&mut self, status: ExitStatus) -> Result<OpenCodeResult, OpenCodeError> {
-        let stdout = join_reader(self.stdout_reader.take())?;
-        let stderr = join_reader(self.stderr_reader.take())?;
+        let stdout = join_reader(self.stdout_reader.take()).map_err(OpenCodeError::Reader)?;
+        let stderr = join_reader(self.stderr_reader.take()).map_err(OpenCodeError::Reader)?;
         self.completed = true;
         self.remove_config_directory();
         if self.stdout_overflow.load(Ordering::Relaxed)
@@ -203,110 +204,4 @@ impl Drop for OpenCodeProcess {
         }
         self.remove_config_directory();
     }
-}
-
-pub(super) fn spawn_reader<R>(
-    mut reader: R,
-    limit: usize,
-    overflow: Arc<AtomicBool>,
-) -> io::Result<JoinHandle<io::Result<Vec<u8>>>>
-where
-    R: Read + Send + 'static,
-{
-    thread::Builder::new()
-        .name("axvora-opencode-output".to_owned())
-        .spawn(move || {
-            let mut bytes = Vec::new();
-            reader
-                .by_ref()
-                .take(limit as u64 + 1)
-                .read_to_end(&mut bytes)?;
-            if bytes.len() > limit {
-                overflow.store(true, Ordering::Relaxed);
-            }
-            Ok(bytes)
-        })
-}
-
-fn join_reader(reader: Option<JoinHandle<io::Result<Vec<u8>>>>) -> Result<Vec<u8>, OpenCodeError> {
-    reader
-        .ok_or(OpenCodeError::MissingPipe)?
-        .join()
-        .map_err(|_| OpenCodeError::ReaderPanicked)?
-        .map_err(OpenCodeError::Reader)
-}
-
-pub(super) fn terminate(child: &mut Child) -> bool {
-    #[cfg(unix)]
-    let termination_confirmed = {
-        let process_group_id = child.id();
-        let process_group = format!("-{process_group_id}");
-        let _ = Command::new("/bin/kill")
-            .arg("-TERM")
-            .arg("--")
-            .arg(&process_group)
-            .stderr(Stdio::null())
-            .status()
-            .is_ok();
-        let _ = child.kill();
-        let child_reaped = child.wait().is_ok();
-        if child_reaped {
-            thread::sleep(Duration::from_millis(100));
-        }
-        let mut group_empty = unix_process_group_empty(process_group_id).unwrap_or(false);
-        if !group_empty {
-            let _ = Command::new("/bin/kill")
-                .arg("-KILL")
-                .arg("--")
-                .arg(&process_group)
-                .stderr(Stdio::null())
-                .status();
-            let deadline = Instant::now() + Duration::from_secs(1);
-            while Instant::now() < deadline {
-                group_empty = unix_process_group_empty(process_group_id).unwrap_or(false);
-                if group_empty {
-                    break;
-                }
-                thread::sleep(Duration::from_millis(10));
-            }
-        }
-        child_reaped && group_empty
-    };
-    #[cfg(windows)]
-    let termination_confirmed = Command::new("taskkill")
-        .args(["/PID", &child.id().to_string(), "/T", "/F"])
-        .status()
-        .is_ok_and(|status| status.success());
-    #[cfg(not(any(unix, windows)))]
-    let termination_confirmed = true;
-    #[cfg(not(unix))]
-    let child_reaped = {
-        let _ = child.kill();
-        child.wait().is_ok()
-    };
-    #[cfg(unix)]
-    {
-        termination_confirmed
-    }
-    #[cfg(not(unix))]
-    {
-        termination_confirmed && child_reaped
-    }
-}
-
-#[cfg(unix)]
-pub(super) fn unix_process_group_empty(process_group_id: u32) -> Option<bool> {
-    let processes = Command::new("/bin/ps")
-        .args(["-A", "-o", "pgid="])
-        .output()
-        .ok()?;
-    if !processes.status.success() {
-        return None;
-    }
-    let groups = String::from_utf8(processes.stdout).ok()?;
-    Some(
-        !groups
-            .split_ascii_whitespace()
-            .any(|group| group.parse::<u32>().ok() == Some(process_group_id)),
-    )
 }
