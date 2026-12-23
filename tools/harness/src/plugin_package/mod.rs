@@ -1,6 +1,6 @@
 //! Portable agent-plugin packaging and installation.
 //!
-//! One shared manifest (`plugins/axvora/plugin.json`) is authoritative; this
+//! One shared manifest (`tools/harness/plugins/axvora/plugin.json`) is authoritative; this
 //! module materializes the client-specific views. Installation only touches an
 //! explicit destination directory, records what it owns, and never edits a
 //! global user configuration. Existing configuration is merged and backed up,

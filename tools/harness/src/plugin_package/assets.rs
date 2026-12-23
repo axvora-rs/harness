@@ -1,4 +1,4 @@
-//! Embedded plugin assets. The files under `harness/plugins/axvora/` are the
+//! Embedded plugin assets. The files under `tools/harness/plugins/axvora/` are the
 //! source of truth; embedding keeps installation offline and versioned with
 //! the binary.
 
@@ -20,26 +20,26 @@ pub const PLUGIN_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const OPENCODE_ASSETS: &[Asset] = &[
     Asset {
         path: "package.json",
-        content: include_str!("../../../../plugins/axvora/opencode/package.json"),
+        content: include_str!("../../plugins/axvora/opencode/package.json"),
     },
     Asset {
         path: "server.ts",
-        content: include_str!("../../../../plugins/axvora/opencode/server.ts"),
+        content: include_str!("../../plugins/axvora/opencode/server.ts"),
     },
     Asset {
         path: "bridge.ts",
-        content: include_str!("../../../../plugins/axvora/opencode/bridge.ts"),
+        content: include_str!("../../plugins/axvora/opencode/bridge.ts"),
     },
 ];
 
 /// Codex lifecycle hook document.
-pub const CODEX_HOOKS: &str = include_str!("../../../../plugins/axvora/hooks/hooks.json");
+pub const CODEX_HOOKS: &str = include_str!("../../plugins/axvora/hooks/hooks.json");
 
 /// Shared authoritative plugin manifest.
-pub const PLUGIN_MANIFEST: &str = include_str!("../../../../plugins/axvora/plugin.json");
+pub const PLUGIN_MANIFEST: &str = include_str!("../../plugins/axvora/plugin.json");
 
 /// Portable MCP server declaration.
-pub const MCP_CONFIG: &str = include_str!("../../../../plugins/axvora/mcp.json");
+pub const MCP_CONFIG: &str = include_str!("../../plugins/axvora/mcp.json");
 
 /// Ownership record written beside the installed files.
 #[must_use]
