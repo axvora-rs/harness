@@ -18,6 +18,7 @@ pub enum HarnessError {
     Blocked(String),
     Refused(String),
     Budget(String),
+    Agent(crate::agents::RuntimeError),
 }
 
 impl fmt::Display for HarnessError {
@@ -35,11 +36,29 @@ impl fmt::Display for HarnessError {
             Self::Blocked(message) => write!(f, "blocked: {message}"),
             Self::Refused(message) => write!(f, "verification refused: {message}"),
             Self::Budget(message) => write!(f, "execution budget: {message}"),
+            Self::Agent(error) => write!(f, "agent runtime: {error}"),
         }
     }
 }
 
-impl std::error::Error for HarnessError {}
+impl std::error::Error for HarnessError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Agent(error) => Some(error),
+            Self::Io(error) => Some(error),
+            Self::Json(error) => Some(error),
+            Self::Toml(error) => Some(error),
+            Self::TomlSer(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
+impl From<crate::agents::RuntimeError> for HarnessError {
+    fn from(error: crate::agents::RuntimeError) -> Self {
+        Self::Agent(error)
+    }
+}
 
 impl HarnessError {
     /// Stable exit code contract documented in `docs/harness/quickstart.md`.

@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::collaboration::CollaborationState;
 use super::schema_default;
 use super::{Priority, VerificationStatus};
 
@@ -254,6 +255,12 @@ pub struct StateFile {
     pub completed_by_session: BTreeMap<String, u32>,
     #[serde(default)]
     pub last_command: Option<String>,
+    /// Cross-session coordination committed atomically with tasks/state.
+    #[serde(default)]
+    pub collaboration: CollaborationState,
+    /// Persistent goal state committed atomically with tasks/state.
+    #[serde(default)]
+    pub goals: super::GoalsState,
     pub updated_at: String,
 }
 

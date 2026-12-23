@@ -242,74 +242,107 @@ pub fn verify(
         VerificationStatus::Unverified
     };
 
-    h.mutate(|snapshot| {
-        let mut clear_session_task = false;
-        let task = snapshot
-            .tasks
-            .by_id_mut(&id)
-            .ok_or_else(|| HarnessError::Usage(format!("unknown task {id}")))?;
-        if (task.status, task.owner.clone(), task.updated_at.clone()) != fence {
-            return Err(HarnessError::Refused(format!(
-                "{id} changed during verification; evidence recorded but not committed"
-            )));
+    let prior_failure = task
+        .last_failure
+        .as_ref()
+        .map(|failure| (format!("{:?}", failure.kind), failure.message.clone()));
+    let report = h
+        .mutate(|snapshot| {
+            let mut clear_session_task = false;
+            let task = snapshot
+                .tasks
+                .by_id_mut(&id)
+                .ok_or_else(|| HarnessError::Usage(format!("unknown task {id}")))?;
+            if (task.status, task.owner.clone(), task.updated_at.clone()) != fence {
+                return Err(HarnessError::Refused(format!(
+                    "{id} changed during verification; evidence recorded but not committed"
+                )));
+            }
+            if any_failed {
+                task.verification_status = verification_status;
+                transition(task, TaskStatus::Failed)?;
+                task.lease = None;
+                task.last_failure = Some(Failure {
+                    at: now_rfc3339(),
+                    kind: FailureKind::Test,
+                    message: "one or more required quality gates failed".to_owned(),
+                    evidence: reports
+                        .iter()
+                        .filter(|report| report.status != EvidenceStatus::Pass)
+                        .filter_map(|report| report.evidence.clone())
+                        .collect(),
+                });
+                clear_session_task = true;
+            } else if only.is_empty() && required_fresh && level_ok {
+                task.verification_status = verification_status;
+                transition(task, TaskStatus::Verified)?;
+                task.lease = None;
+                task.notes.push(format!(
+                    "verified at {} with level {}",
+                    now_rfc3339(),
+                    achieved_level.map(EvidenceLevel::as_str).unwrap_or("none")
+                ));
+                clear_session_task = true;
+                let completed = snapshot
+                    .state
+                    .completed_by_session
+                    .entry(session.clone())
+                    .or_default();
+                *completed = completed.saturating_add(1);
+                snapshot.state.tasks_completed_this_session = *completed;
+            }
+            let status = task.status;
+            if clear_session_task {
+                clear_active(snapshot, &session, &id);
+            }
+            Ok(status)
+        })
+        .map(|status| VerifyReport {
+            task: id.clone(),
+            gates: reports,
+            status,
+            verification_status,
+            achieved_level,
+            message: if any_failed {
+                "verification failed: at least one gate did not pass".to_owned()
+            } else if !required_fresh {
+                "gates passed but some required gates lack fresh passing evidence".to_owned()
+            } else if !level_ok {
+                format!(
+                    "gates passed but evidence level is below the required {}",
+                    requirement.required_level.as_str()
+                )
+            } else {
+                "requirement verified".to_owned()
+            },
+            dry_run: false,
+        })?;
+
+    if report.status == TaskStatus::Verified {
+        let evidence_ids: Vec<String> = report
+            .gates
+            .iter()
+            .filter_map(|gate| gate.evidence.clone())
+            .collect();
+        let gate_outcomes: Vec<crate::learning::GateOutcomeLite> = report
+            .gates
+            .iter()
+            .map(|gate| crate::learning::GateOutcomeLite {
+                gate: gate.gate.clone(),
+                passed: gate.status == EvidenceStatus::Pass,
+            })
+            .collect();
+        if let Err(error) = crate::learning::observe_verified_task(
+            h,
+            &id,
+            &evidence_ids,
+            &gate_outcomes,
+            prior_failure
+                .as_ref()
+                .map(|(kind, message)| (kind.as_str(), message.as_str())),
+        ) {
+            eprintln!("warning: learning observation was not recorded: {error}");
         }
-        if any_failed {
-            task.verification_status = verification_status;
-            transition(task, TaskStatus::Failed)?;
-            task.lease = None;
-            task.last_failure = Some(Failure {
-                at: now_rfc3339(),
-                kind: FailureKind::Test,
-                message: "one or more required quality gates failed".to_owned(),
-                evidence: reports
-                    .iter()
-                    .filter(|report| report.status != EvidenceStatus::Pass)
-                    .filter_map(|report| report.evidence.clone())
-                    .collect(),
-            });
-            clear_session_task = true;
-        } else if only.is_empty() && required_fresh && level_ok {
-            task.verification_status = verification_status;
-            transition(task, TaskStatus::Verified)?;
-            task.lease = None;
-            task.notes.push(format!(
-                "verified at {} with level {}",
-                now_rfc3339(),
-                achieved_level.map(EvidenceLevel::as_str).unwrap_or("none")
-            ));
-            clear_session_task = true;
-            let completed = snapshot
-                .state
-                .completed_by_session
-                .entry(session.clone())
-                .or_default();
-            *completed = completed.saturating_add(1);
-            snapshot.state.tasks_completed_this_session = *completed;
-        }
-        let status = task.status;
-        if clear_session_task {
-            clear_active(snapshot, &session, &id);
-        }
-        Ok(status)
-    })
-    .map(|status| VerifyReport {
-        task: id,
-        gates: reports,
-        status,
-        verification_status,
-        achieved_level,
-        message: if any_failed {
-            "verification failed: at least one gate did not pass".to_owned()
-        } else if !required_fresh {
-            "gates passed but some required gates lack fresh passing evidence".to_owned()
-        } else if !level_ok {
-            format!(
-                "gates passed but evidence level is below the required {}",
-                requirement.required_level.as_str()
-            )
-        } else {
-            "requirement verified".to_owned()
-        },
-        dry_run: false,
-    })
+    }
+    Ok(report)
 }

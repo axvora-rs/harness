@@ -126,6 +126,9 @@ pub struct Requirement {
     pub docs: Vec<String>,
     #[serde(default)]
     pub tags: Vec<String>,
+    /// AXVORA capability ids used by this requirement.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capabilities: Vec<String>,
     #[serde(default)]
     pub gates: Vec<String>,
     #[serde(default)]

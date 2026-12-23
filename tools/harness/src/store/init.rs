@@ -18,6 +18,8 @@ pub fn init(root: &Path) -> Result<InitReport> {
     let harness_dir = root.join(".harness");
     fs::create_dir_all(harness_dir.join("evidence"))?;
     fs::create_dir_all(harness_dir.join("evaluations"))?;
+    fs::create_dir_all(harness_dir.join("learning").join("history"))?;
+    fs::create_dir_all(harness_dir.join("learning").join("skill-backups"))?;
 
     let config = HarnessConfig::default();
     let now = now_rfc3339();
@@ -39,6 +41,8 @@ pub fn init(root: &Path) -> Result<InitReport> {
         tasks_completed_this_session: 0,
         completed_by_session: std::collections::BTreeMap::new(),
         last_command: None,
+        collaboration: Default::default(),
+        goals: Default::default(),
         updated_at: now.clone(),
     };
     let blockers = BlockersFile {
@@ -88,7 +92,11 @@ pub fn init(root: &Path) -> Result<InitReport> {
         &mut report,
     )?;
 
-    for name in ["requirements.toml", "quality-gates.toml"] {
+    for name in [
+        "requirements.toml",
+        "quality-gates.toml",
+        "capabilities.toml",
+    ] {
         let path = harness_dir.join(name);
         if path.exists() {
             report.existing.push(name.to_owned());

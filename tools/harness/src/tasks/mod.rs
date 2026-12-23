@@ -85,6 +85,6 @@ mod sync;
 mod verify;
 
 pub use recover::{block, counts, fail, heartbeat, priority_of, retry, show, unblock};
-pub use start::{StartOutcome, start};
+pub use start::{StartOutcome, release, start};
 pub use sync::{SyncReport, sync};
 pub use verify::{GateReport, VerifyReport, complete, review_outcome, verify};

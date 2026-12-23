@@ -30,6 +30,64 @@ pub enum Capability {
     ExplicitModelSelection,
 }
 
+impl Capability {
+    /// Stable wire name (`snake_case`).
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Streaming => "streaming",
+            Self::StructuredOutput => "structured_output",
+            Self::ToolCalling => "tool_calling",
+            Self::Cancellation => "cancellation",
+            Self::Embeddings => "embeddings",
+            Self::MultimodalInput => "multimodal_input",
+            Self::RemoteExecution => "remote_execution",
+            Self::FilesystemAccess => "filesystem_access",
+            Self::NetworkAccess => "network_access",
+            Self::Checkpointing => "checkpointing",
+            Self::SessionCreation => "session_creation",
+            Self::SessionRecovery => "session_recovery",
+            Self::SessionFork => "session_fork",
+            Self::IsolatedWorkspace => "isolated_workspace",
+            Self::StructuredEvents => "structured_events",
+            Self::AgentProfiles => "agent_profiles",
+            Self::ExplicitModelSelection => "explicit_model_selection",
+        }
+    }
+
+    /// Parse a stable wire name. Unknown names are rejected, never defaulted.
+    pub fn parse(value: &str) -> Option<Self> {
+        [
+            Self::Streaming,
+            Self::StructuredOutput,
+            Self::ToolCalling,
+            Self::Cancellation,
+            Self::Embeddings,
+            Self::MultimodalInput,
+            Self::RemoteExecution,
+            Self::FilesystemAccess,
+            Self::NetworkAccess,
+            Self::Checkpointing,
+            Self::SessionCreation,
+            Self::SessionRecovery,
+            Self::SessionFork,
+            Self::IsolatedWorkspace,
+            Self::StructuredEvents,
+            Self::AgentProfiles,
+            Self::ExplicitModelSelection,
+        ]
+        .into_iter()
+        .find(|capability| capability.as_str() == value)
+    }
+}
+
+impl std::str::FromStr for Capability {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::parse(value).ok_or_else(|| format!("unknown capability '{value}'"))
+    }
+}
+
 /// Machine-readable capability declaration exchanged at an extension boundary.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct CapabilityManifest {
