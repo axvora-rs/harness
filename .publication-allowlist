@@ -3,6 +3,11 @@
 .github/**
 .gitignore
 .publication-allowlist
+.harness/config.toml
+.harness/context/config.toml
+.harness/quality-gates.toml
+.harness/requirements.toml
+.harness/skill-lock.json
 AGENTS.md
 CHANGELOG.md
 Cargo.lock
