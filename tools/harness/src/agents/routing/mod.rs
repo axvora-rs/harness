@@ -85,7 +85,7 @@ pub struct AgentPerformance {
 impl AgentPerformance {
     /// Observed success rate, or `None` when there are no completed samples.
     pub fn success_rate(&self) -> Option<f64> {
-        (self.attempts > 0).then(|| self.successes as f64 / self.attempts as f64)
+        (self.attempts > 0).then_some(self.successes as f64 / self.attempts as f64)
     }
 }
 

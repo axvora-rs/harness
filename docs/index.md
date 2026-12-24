@@ -97,4 +97,4 @@ Repository-local policy and disclosure are in [AGENTS.md](../AGENTS.md) and
 
 ## Release
 
-- [Version policy](version-policy.md) - authoritative release line (`0.2.1`, maintainer decision 2026-12-23) and pinning guidance.
+- [Version policy](version-policy.md) - published baseline `0.2.1`; active engineering train `0.2.2` (coordinator `docs/release/version-policy.md`).
