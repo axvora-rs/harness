@@ -15,7 +15,7 @@ unsafe_code = "forbid"
 axvora-api = "0.2.1"
 axvora-authz = "0.2.1"
 axvora-core = "0.2.1"
-axvora-observability = { version = "0.2.1", features = ["logging"] }
+axvora-observability = { version = "0.2.2", features = ["logging"] }
 axvora-tenancy = "0.2.1"
 axum = "0.8"
 rusqlite = { version = "0.44", features = ["bundled"] }
