@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "axvora",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Native engineering intelligence for coding agents working on AXVORA projects: workspace discovery, goal recovery, task-scoped context, skill and MCP routing, collaboration, learning, and verified handoff.",
   "author": {
     "name": "AXVORA"
@@ -9,7 +9,13 @@
   "homepage": "https://github.com/axvora-rs/harness",
   "repository": "https://github.com/axvora-rs/harness",
   "license": "Apache-2.0",
-  "keywords": ["axvora", "agent-plugin", "mcp", "opencode", "codex"],
+  "keywords": [
+    "axvora",
+    "agent-plugin",
+    "mcp",
+    "opencode",
+    "codex"
+  ],
   "extensions": {
     "com.openai": {
       "hooks": "./hooks/hooks.json"
@@ -19,7 +25,9 @@
       "extensionSchema": "./schema/axvora-extension.schema.json",
       "skills": {
         "source": "project",
-        "approved": ["axvora-devops"]
+        "approved": [
+          "axvora-devops"
+        ]
       },
       "continuation": {
         "defaultAuthority": "external",
@@ -49,7 +57,12 @@
           "Stop",
           "SessionEnd"
         ],
-        "opencode": ["context", "compaction", "tool.execute.after", "experimental.idle"]
+        "opencode": [
+          "context",
+          "compaction",
+          "tool.execute.after",
+          "experimental.idle"
+        ]
       },
       "security": {
         "trust": "explicit",
