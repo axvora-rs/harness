@@ -3,7 +3,7 @@ resolver = "2"
 members = ["tools/harness"]
 
 [workspace.package]
-version = "0.2.2"
+version = "0.2.3"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/axvora-rs/harness"

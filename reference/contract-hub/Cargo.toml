@@ -12,11 +12,11 @@ description = "AXVORA reference application: tenant-scoped customer and contract
 unsafe_code = "forbid"
 
 [dependencies]
-axvora-api = "0.2.2"
-axvora-authz = "0.2.2"
-axvora-core = "0.2.2"
-axvora-observability = { version = "0.2.2", features = ["logging"] }
-axvora-tenancy = "0.2.2"
+axvora-api = "0.2.3"
+axvora-authz = "0.2.3"
+axvora-core = "0.2.3"
+axvora-observability = { version = "0.2.3", features = ["logging"] }
+axvora-tenancy = "0.2.3"
 axum = "0.8"
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
