@@ -133,6 +133,29 @@ pub(super) fn capability_command(
                         issue.message
                     );
                 }
+                for evidence in &report.evidence {
+                    println!(
+                        "{}: {} @ {} (tree {}) [{}]",
+                        evidence.capability_id,
+                        evidence.status,
+                        evidence.repository_revision,
+                        if evidence.source_tree_dirty {
+                            "dirty"
+                        } else {
+                            "clean"
+                        },
+                        evidence.verification_methods.join(", ")
+                    );
+                    for package in &evidence.crates {
+                        println!(
+                            "  crate: {} {} ({})",
+                            package.name, package.version, package.source
+                        );
+                    }
+                    for limitation in &evidence.known_limitations {
+                        println!("  limitation: {limitation}");
+                    }
+                }
                 println!(
                     "verified {} capability(ies): {} error(s), {} warning(s)",
                     report.checked, report.errors, report.warnings

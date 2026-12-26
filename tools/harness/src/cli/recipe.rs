@@ -122,6 +122,7 @@ pub(super) fn recipe_command(
         RecipeCommand::Render {
             id,
             into,
+            version,
             variables,
             force,
             dry_run,
@@ -158,7 +159,10 @@ pub(super) fn recipe_command(
                 dry_run,
                 variables: values,
             };
-            let report = render(h.root(), recipe, capabilities.as_ref(), &options)?;
+            let version = version
+                .map(|value| super::parse_version(&value))
+                .transpose()?;
+            let report = render(h.root(), recipe, capabilities.as_ref(), version, &options)?;
             if json {
                 print_json(&report)?;
             } else {

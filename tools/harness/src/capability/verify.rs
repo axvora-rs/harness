@@ -6,14 +6,16 @@
 //! exist, and referenced requirements are registered. Findings are explicit
 //! errors or warnings; nothing is silently accepted.
 
-use std::fs;
 use std::path::Path;
 
 use serde::Serialize;
 
 use crate::model::RequirementsFile;
 
-use super::cargo::{CargoPackage, CargoWorkspace};
+use super::cargo::CargoWorkspace;
+use super::claims::{check_local_path, verify_symbols, verify_version};
+use super::consumer;
+use super::evidence::{self, CapabilityEvidence};
 use super::{Capability, CapabilityCatalog, CapabilityIssue, CapabilityStatus, Version};
 
 /// Outcome of verifying a capability catalog.
@@ -23,6 +25,8 @@ pub struct CapabilityVerifyReport {
     pub errors: usize,
     pub warnings: usize,
     pub issues: Vec<CapabilityIssue>,
+    /// Per-capability, revision-bound evidence for machine and human consumers.
+    pub evidence: Vec<CapabilityEvidence>,
 }
 
 impl CapabilityVerifyReport {
@@ -42,16 +46,34 @@ pub fn verify(
     target_version: Option<Version>,
 ) -> CapabilityVerifyReport {
     let mut issues = catalog.validate();
+    let revision = evidence::repository_revision(root);
+    let mut evidence = Vec::new();
 
     for capability in catalog.all() {
+        let issue_start = issues.len();
         verify_capability(
             root,
+            catalog,
             capability,
             workspace,
             requirements,
             target_version,
             &mut issues,
         );
+        let capability_issues: Vec<String> = issues[issue_start..]
+            .iter()
+            .filter(|issue| issue.capability.as_deref() == Some(capability.id.as_str()))
+            .map(|issue| issue.message.clone())
+            .collect();
+        evidence.push(evidence::build(
+            root,
+            capability,
+            catalog,
+            workspace,
+            revision.clone(),
+            target_version,
+            capability_issues,
+        ));
     }
 
     let errors = issues
@@ -64,11 +86,13 @@ pub fn verify(
         errors,
         warnings,
         issues,
+        evidence,
     }
 }
 
 fn verify_capability(
     root: &Path,
+    catalog: &CapabilityCatalog,
     capability: &Capability,
     workspace: &CargoWorkspace,
     requirements: Option<&RequirementsFile>,
@@ -76,31 +100,56 @@ fn verify_capability(
     issues: &mut Vec<CapabilityIssue>,
 ) {
     let id = capability.id.as_str();
+    let mut packages = std::collections::BTreeMap::new();
+    let resolved = target_version
+        .or_else(|| Version::parse(&capability.since))
+        .map(|version| catalog.resolve_id(version, &capability.id))
+        .unwrap_or_default();
+    let mut required_features = capability.features.clone();
 
-    for crate_name in &capability.crates {
-        let Some(package) = workspace.get(crate_name) else {
-            issues.push(CapabilityIssue::error(
-                Some(id),
-                format!("crate '{crate_name}' is not in the Cargo workspace"),
-            ));
-            continue;
-        };
-        verify_version(capability, package, issues);
-        verify_symbols(capability, package, issues);
+    for resolved_capability in &resolved {
+        for crate_name in &resolved_capability.crates {
+            let Some(package) = workspace.get(crate_name) else {
+                issues.push(CapabilityIssue::error(
+                    Some(id),
+                    format!("crate '{crate_name}' is not in the Cargo workspace"),
+                ));
+                continue;
+            };
+            packages.insert(crate_name.clone(), package);
+            if resolved_capability.id == capability.id {
+                verify_version(capability, package, issues);
+                verify_symbols(capability, package, issues);
+            }
+        }
+        required_features.extend(
+            resolved_capability
+                .features
+                .iter()
+                .map(|(name, list)| (name.clone(), list.clone())),
+        );
     }
 
-    for (crate_name, features) in &capability.features {
-        if !capability.crates.iter().any(|known| known == crate_name) {
-            issues.push(CapabilityIssue::error(
-                Some(id),
-                format!("feature requirements name undeclared crate '{crate_name}'"),
-            ));
+    for crate_name in &capability.crates {
+        if !packages.contains_key(crate_name) {
+            let Some(package) = workspace.get(crate_name) else {
+                continue;
+            };
+            packages.insert(crate_name.clone(), package);
+            verify_version(capability, package, issues);
+            verify_symbols(capability, package, issues);
         }
-        let Some(package) = workspace.get(crate_name) else {
+    }
+
+    for (crate_name, features) in &required_features {
+        if !packages.contains_key(crate_name) {
             issues.push(CapabilityIssue::error(
                 Some(id),
                 format!("feature requirements name unknown crate '{crate_name}'"),
             ));
+            continue;
+        }
+        let Some(package) = workspace.get(crate_name) else {
             continue;
         };
         for feature in features {
@@ -113,11 +162,39 @@ fn verify_capability(
         }
     }
 
+    let consumer = consumer::compile_imports(
+        root,
+        &capability.public_imports,
+        &required_features,
+        &packages,
+    );
+    if !consumer.success {
+        issues.push(CapabilityIssue::error(
+            Some(id),
+            format!("public API consumer check failed: {}", consumer.message),
+        ));
+    }
+
     for path in &capability.docs {
         check_local_path(root, path, false, id, "documentation", issues);
     }
     for path in &capability.examples {
         check_local_path(root, path, true, id, "example", issues);
+        if Path::new(path).extension().is_some_and(|ext| ext == "rs") {
+            let example = consumer::compile_example(
+                root,
+                Path::new(path),
+                &capability.public_imports,
+                &required_features,
+                &packages,
+            );
+            if !example.success {
+                issues.push(CapabilityIssue::error(
+                    Some(id),
+                    format!("example compilation failed: {}", example.message),
+                ));
+            }
+        }
     }
 
     if let Some(registry) = requirements {
@@ -154,118 +231,6 @@ fn verify_capability(
             Some(id),
             format!("is marked planned but claims availability at {version}"),
         ));
-    }
-}
-
-fn verify_version(
-    capability: &Capability,
-    package: &CargoPackage,
-    issues: &mut Vec<CapabilityIssue>,
-) {
-    let id = capability.id.as_str();
-    let Some(package_version) = package.parsed_version() else {
-        issues.push(CapabilityIssue::warning(
-            Some(id),
-            format!(
-                "crate '{}' has a non-numeric version '{}'",
-                package.name, package.version
-            ),
-        ));
-        return;
-    };
-    if let Some(since) = Version::parse(&capability.since)
-        && package_version < since
-    {
-        issues.push(CapabilityIssue::error(
-            Some(id),
-            format!(
-                "crate '{}' version {} predates capability since {since}",
-                package.name, package.version
-            ),
-        ));
-    }
-    if let Some(until) = capability.until.as_deref().and_then(Version::parse)
-        && package_version >= until
-    {
-        issues.push(CapabilityIssue::error(
-            Some(id),
-            format!(
-                "crate '{}' version {} is at or beyond removal version {until}",
-                package.name, package.version
-            ),
-        ));
-    }
-}
-
-fn verify_symbols(
-    capability: &Capability,
-    package: &CargoPackage,
-    issues: &mut Vec<CapabilityIssue>,
-) {
-    let symbols: Vec<&String> = capability
-        .contracts
-        .iter()
-        .chain(capability.symbols.iter())
-        .collect();
-    if symbols.is_empty() {
-        return;
-    }
-    let id = capability.id.as_str();
-    let Some(source) = source_text(package) else {
-        issues.push(CapabilityIssue::warning(
-            Some(id),
-            format!(
-                "crate '{}' has no readable library source; symbols cannot be verified",
-                package.name
-            ),
-        ));
-        return;
-    };
-    for symbol in symbols {
-        if !source.contains(symbol.as_str()) {
-            issues.push(CapabilityIssue::error(
-                Some(id),
-                format!(
-                    "symbol '{symbol}' was not found in crate '{}' source",
-                    package.name
-                ),
-            ));
-        }
-    }
-}
-
-fn source_text(package: &CargoPackage) -> Option<String> {
-    if package.source_paths.is_empty() {
-        return None;
-    }
-    let mut text = String::new();
-    for path in &package.source_paths {
-        let content = fs::read_to_string(path).ok()?;
-        text.push_str(&content);
-        text.push('\n');
-    }
-    Some(text)
-}
-
-fn check_local_path(
-    root: &Path,
-    path: &str,
-    required: bool,
-    id: &str,
-    kind: &str,
-    issues: &mut Vec<CapabilityIssue>,
-) {
-    if path.starts_with("http://") || path.starts_with("https://") {
-        return;
-    }
-    if root.join(path).exists() {
-        return;
-    }
-    let message = format!("{kind} path '{path}' does not exist");
-    if required {
-        issues.push(CapabilityIssue::error(Some(id), message));
-    } else {
-        issues.push(CapabilityIssue::warning(Some(id), message));
     }
 }
 

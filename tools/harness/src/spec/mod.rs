@@ -80,6 +80,7 @@ impl SpecRequirement {
             source_dependencies: Vec::new(),
             docs: Vec::new(),
             tags: self.tags.clone(),
+            capabilities: Vec::new(),
             gates: self.gates.clone(),
             required_level: self.required_level,
             limitations: Vec::new(),

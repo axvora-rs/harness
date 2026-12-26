@@ -19,6 +19,7 @@ acceptance = [
 implementation = ["crates/axvora-db/src"]
 docs = ["docs/database/providers.md"]
 tags = ["database", "provider"]
+capabilities = ["postgresql"]
 gates = ["fmt", "check", "clippy", "test", "features"]
 required_level = "real_provider"
 limitations = ["Requires a server URL."]
@@ -36,6 +37,7 @@ baseline = "experimental"
 | `implementation` | Paths fingerprinted for evidence freshness. |
 | `docs` | Documentation that must stay accurate. |
 | `tags` | Drive skill routing. |
+| `capabilities` | AXVORA capability ids satisfied by this requirement. Legacy `capability:<id>` tags are read for compatibility. |
 | `gates` | Required quality gates for verification. |
 | `required_level` | `compile`, `unit`, `integration`, `real_provider`, `production`. |
 | `limitations` | Known gaps; copied into evidence. |

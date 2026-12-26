@@ -8,11 +8,15 @@
 
 mod cargo;
 mod catalog;
+mod claims;
+mod consumer;
+mod evidence;
 mod verify;
 mod version;
 
 pub use cargo::CargoWorkspace;
 pub use catalog::{CapabilityCatalog, CapabilityIssue};
+pub use evidence::{CapabilityCrateEvidence, CapabilityEvidence};
 pub use verify::{CapabilityVerifyReport, verify};
 pub use version::Version;
 
@@ -75,6 +79,9 @@ pub struct Capability {
     pub until: Option<String>,
     #[serde(default)]
     pub crates: Vec<String>,
+    /// Capability records that must be selected and available first.
+    #[serde(default)]
+    pub dependencies: Vec<String>,
     #[serde(default)]
     pub docs: Vec<String>,
     #[serde(default)]
@@ -87,9 +94,16 @@ pub struct Capability {
     /// Required Cargo features per crate.
     #[serde(default)]
     pub features: BTreeMap<String, Vec<String>>,
+    /// Public Rust imports compiled in an isolated consumer crate, keyed by
+    /// Cargo package name. Paths are relative to the crate root.
+    #[serde(default)]
+    pub public_imports: BTreeMap<String, Vec<String>>,
     /// Local example paths that must exist.
     #[serde(default)]
     pub examples: Vec<String>,
+    /// Required application configuration keys (names only, no values).
+    #[serde(default)]
+    pub config: Vec<String>,
     #[serde(default)]
     pub gates: Vec<String>,
     #[serde(default)]

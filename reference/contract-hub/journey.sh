@@ -31,7 +31,7 @@ step "recipe validation"
 
 step "recipe rendering and executable acceptance"
 rm -rf generated/tenant-guard
-"$HARNESS" recipe render tenant-guard --into generated/tenant-guard
+"$HARNESS" recipe render tenant-guard --version "$VERSION" --into generated/tenant-guard
 cargo test --manifest-path generated/tenant-guard/Cargo.toml --quiet
 
 step "topology validation: modular monolith"

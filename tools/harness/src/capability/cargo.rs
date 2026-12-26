@@ -91,6 +91,12 @@ impl CargoWorkspace {
                 root.display()
             )));
         }
+        let manifest = manifest.canonicalize().map_err(|error| {
+            HarnessError::Config(format!(
+                "cannot resolve Cargo manifest {}: {error}",
+                manifest.display()
+            ))
+        })?;
         let raw = metadata(&manifest)?;
         let mut packages = BTreeMap::new();
         let mut dependency_roots = Vec::new();
@@ -226,4 +232,57 @@ fn patch_paths(manifest: &Path) -> BTreeMap<String, PathBuf> {
         }
     }
     patches
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, path::Path};
+
+    use tempfile::tempdir;
+
+    use super::CargoWorkspace;
+
+    #[test]
+    fn discovers_direct_crates_patched_by_an_ancestor_cargo_config() {
+        let temporary = tempdir().unwrap_or_else(|error| panic!("create fixture: {error}"));
+        let root = temporary.path();
+        write(
+            root,
+            ".cargo/config.toml",
+            "[patch.crates-io]\naxvora-fixture = { path = \"crates/axvora-fixture\" }\n",
+        );
+        write(
+            root,
+            "app/Cargo.toml",
+            "[package]\nname = \"consumer\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n\n[dependencies]\naxvora-fixture = \"0.1\"\n",
+        );
+        write(root, "app/src/main.rs", "fn main() {}\n");
+        write(
+            root,
+            "crates/axvora-fixture/Cargo.toml",
+            "[package]\nname = \"axvora-fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        );
+        write(
+            root,
+            "crates/axvora-fixture/src/lib.rs",
+            "pub struct Fixture;\n",
+        );
+
+        let workspace = CargoWorkspace::load(&root.join("app"))
+            .unwrap_or_else(|error| panic!("load patched fixture: {error}"));
+
+        assert!(
+            workspace.get("axvora-fixture").is_some(),
+            "ancestor Cargo patch package is discoverable"
+        );
+    }
+
+    fn write(root: &Path, relative: &str, content: &str) {
+        let path = root.join(relative);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .unwrap_or_else(|error| panic!("create fixture directory: {error}"));
+        }
+        fs::write(path, content).unwrap_or_else(|error| panic!("write fixture file: {error}"));
+    }
 }

@@ -14,6 +14,9 @@ pub use super::plugin_args::{HookClientArg, HookEventArg, PluginClientArg, Plugi
 use super::values::{BlockerArg, FailureArg, TierArg};
 use super::{CollabCommand, EcoCommand, RouteCommand};
 
+mod recipe;
+pub use recipe::RecipeCommand;
+
 /// AXVORA agentic engineering harness.
 #[derive(Parser, Debug)]
 #[command(name = "axvora-harness", version, about)]
@@ -441,37 +444,4 @@ pub enum TopologyCommand {
     Check { path: Option<PathBuf> },
     /// Print a summary of the configured topology.
     Show,
-}
-
-/// Recipe subcommands.
-#[derive(Subcommand, Debug)]
-pub enum RecipeCommand {
-    /// List recipes, optionally filtered by AXVORA version.
-    List {
-        #[arg(long)]
-        version: Option<String>,
-    },
-    /// Show one recipe.
-    Show { id: String },
-    /// Validate recipes against capabilities, gates, skills, and templates.
-    Check {
-        #[arg(long)]
-        version: Option<String>,
-        /// Treat warnings as failures.
-        #[arg(long)]
-        strict: bool,
-    },
-    /// Render a recipe template into a directory.
-    Render {
-        id: String,
-        #[arg(long)]
-        into: PathBuf,
-        /// Template variable as key=value (repeatable).
-        #[arg(long = "set")]
-        variables: Vec<String>,
-        #[arg(long)]
-        force: bool,
-        #[arg(long)]
-        dry_run: bool,
-    },
 }

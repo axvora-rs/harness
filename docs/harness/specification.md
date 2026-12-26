@@ -73,6 +73,24 @@ Verification cross-checks every claim against `cargo metadata` and source:
 - capabilities are available at the target version (warning otherwise);
 - deprecated and planned lifecycle claims are consistent.
 
+Capability records can declare `public_imports` as a map from Cargo package
+name to Rust paths relative to that crate root, and `config` as required
+application configuration key names in `UPPER_SNAKE_CASE` (values are never
+stored in the catalog). When present, Harness creates
+an isolated consumer crate and runs an offline `cargo check` with the declared
+features and the transitive capability dependency closure. This catches
+private or missing API paths, unavailable features, and Cargo dependency
+conflicts. Rust files listed under `examples` are compiled in the same kind of
+consumer project; examples are not executed. Other example paths are only
+checked for existence until an explicit sandbox execution policy is available.
+
+`capability verify --json` includes per-capability evidence: source revision,
+working-tree state, local crate versions and paths, requested features, methods, status, supporting
+facts, diagnostics and known limitations. A local patched checkout is recorded
+as `local_path`; this does not establish that the matching registry artifact
+has been published. Consumer builds reuse Cargo's target cache under the
+project's `target/harness-capability-consumers` directory.
+
 Cargo metadata is the source of truth; the catalog never duplicates package
 versions or feature lists by hand. `--strict` turns warnings into failures.
 Published registry versions are not queried (the harness stays offline and

@@ -126,6 +126,9 @@ pub struct Requirement {
     pub docs: Vec<String>,
     #[serde(default)]
     pub tags: Vec<String>,
+    /// Capability ids satisfied by this requirement.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capabilities: Vec<String>,
     #[serde(default)]
     pub gates: Vec<String>,
     #[serde(default)]
@@ -152,22 +155,22 @@ pub struct RequirementsFile {
 impl Requirement {
     const CAP_PREFIX: &'static str = "capability:";
 
-    /// Capability ids encoded in tags for SemVer-stable storage.
+    /// Capability ids from the explicit field and the legacy encoded tags.
     pub fn capabilities(&self) -> Vec<String> {
-        self.tags
-            .iter()
-            .filter_map(|tag| tag.strip_prefix(Self::CAP_PREFIX).map(str::to_owned))
-            .collect()
+        let mut capabilities: std::collections::BTreeSet<String> =
+            self.capabilities.iter().cloned().collect();
+        capabilities.extend(
+            self.tags
+                .iter()
+                .filter_map(|tag| tag.strip_prefix(Self::CAP_PREFIX).map(str::to_owned)),
+        );
+        capabilities.into_iter().collect()
     }
 
-    /// Replace encoded capability tags while preserving other tags.
+    /// Replace explicit capability ids and remove any legacy encoded tags.
     pub fn set_capabilities(&mut self, capabilities: Vec<String>) {
         self.tags.retain(|tag| !tag.starts_with(Self::CAP_PREFIX));
-        self.tags.extend(
-            capabilities
-                .into_iter()
-                .map(|cap| format!("{}{cap}", Self::CAP_PREFIX)),
-        );
+        self.capabilities = capabilities;
     }
 }
 
@@ -182,5 +185,31 @@ impl RequirementsFile {
         self.requirements
             .iter()
             .position(|requirement| requirement.id == id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+
+    use super::RequirementsFile;
+
+    #[test]
+    fn requirement_capabilities_round_trip_explicit_and_legacy_storage() {
+        let explicit: RequirementsFile = toml::from_str(
+            "schema = 1\n[[requirements]]\nid = \"R-1\"\ntitle = \"Route\"\ntags = [\"api\"]\ncapabilities = [\"http\"]\n",
+        )
+        .expect("parse explicit capability record");
+        let requirement = &explicit.requirements[0];
+        assert_eq!(requirement.capabilities(), ["http"]);
+        let encoded = toml::to_string(&explicit).expect("serialize explicit capability record");
+        assert!(encoded.contains("capabilities = [\"http\"]"));
+        assert!(!encoded.contains("capability:http"));
+
+        let legacy: RequirementsFile = toml::from_str(
+            "schema = 1\n[[requirements]]\nid = \"R-2\"\ntitle = \"Legacy\"\ntags = [\"capability:tenancy\"]\n",
+        )
+        .expect("parse legacy capability tags");
+        assert_eq!(legacy.requirements[0].capabilities(), ["tenancy"]);
     }
 }

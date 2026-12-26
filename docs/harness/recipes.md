@@ -39,9 +39,9 @@ Use `--strict` to treat warnings as failures.
 ## Rendering
 
 ```sh
-axvora-harness recipe render rest-crud --into apps/contracts --dry-run
-axvora-harness recipe render rest-crud --into apps/contracts
-axvora-harness recipe render rest-crud --into apps/contracts --force
+axvora-harness recipe render rest-crud --version 0.2.2 --into apps/contracts --dry-run
+axvora-harness recipe render rest-crud --version 0.2.2 --into apps/contracts
+axvora-harness recipe render rest-crud --version 0.2.2 --into apps/contracts --force
 ```
 
 Rendering is two-phase and fail-closed:
@@ -58,6 +58,7 @@ Available variables:
 | `{{ recipe.id }}` / `{{ recipe.title }}` | Recipe identity |
 | `{{ capability.<id>.title }}` | Capability title |
 | `{{ capability.<id>.since }}` | First providing version |
+| `{{ capability.<id>.version }}` | Selected AXVORA dependency version (set with `--version`) |
 | `{{ capability.<id>.crate }}` | First implementing crate |
 | `{{ capability.<id>.module }}` | First crate as a Rust module path (`-` → `_`) |
 | `{{ capability.<id>.contracts }}` | Comma-separated contracts |

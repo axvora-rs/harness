@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::capability::CapabilityCatalog;
+use crate::capability::{CapabilityCatalog, Version};
 use crate::error::{HarnessError, Result};
 
 use super::Recipe;
@@ -40,6 +40,7 @@ pub fn render(
     root: &Path,
     recipe: &Recipe,
     capabilities: Option<&CapabilityCatalog>,
+    target_version: Option<Version>,
     options: &RenderOptions,
 ) -> Result<RenderReport> {
     let template_rel = recipe.template_dir.as_deref().ok_or_else(|| {
@@ -62,7 +63,7 @@ pub fn render(
     collect(&template, Path::new(""), &mut files)?;
     files.sort_by(|left, right| left.0.cmp(&right.0));
 
-    let variables = variables(recipe, capabilities, &options.variables);
+    let variables = variables(recipe, capabilities, target_version, &options.variables);
     let mut rendered: Vec<(PathBuf, Vec<u8>)> = Vec::new();
     let mut binary = Vec::new();
     for (relative, source) in &files {
@@ -148,6 +149,7 @@ fn collect(base: &Path, relative: &Path, out: &mut Vec<(PathBuf, PathBuf)>) -> R
 fn variables(
     recipe: &Recipe,
     capabilities: Option<&CapabilityCatalog>,
+    target_version: Option<Version>,
     user: &BTreeMap<String, String>,
 ) -> BTreeMap<String, String> {
     let mut variables = user.clone();
@@ -160,6 +162,9 @@ fn variables(
         let prefix = format!("capability.{capability}");
         variables.insert(format!("{prefix}.title"), entry.title.clone());
         variables.insert(format!("{prefix}.since"), entry.since.clone());
+        if let Some(version) = target_version {
+            variables.insert(format!("{prefix}.version"), version.to_string());
+        }
         variables.insert(
             format!("{prefix}.crate"),
             entry.crates.first().cloned().unwrap_or_default(),

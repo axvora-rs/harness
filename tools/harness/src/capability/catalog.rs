@@ -133,25 +133,98 @@ impl CapabilityCatalog {
                     "capability declares no implementing crates",
                 ));
             }
+            for dependency in &capability.dependencies {
+                if dependency == &capability.id {
+                    issues.push(CapabilityIssue::error(
+                        Some(id),
+                        "capability cannot depend on itself",
+                    ));
+                } else if self.get(dependency).is_none() {
+                    issues.push(CapabilityIssue::error(
+                        Some(id),
+                        format!("references unknown capability dependency '{dependency}'"),
+                    ));
+                }
+            }
+            let mut config_keys = std::collections::BTreeSet::new();
+            for key in &capability.config {
+                let mut chars = key.chars();
+                let valid = chars
+                    .next()
+                    .is_some_and(|first| first == '_' || first.is_ascii_uppercase())
+                    && chars.all(|ch| ch == '_' || ch.is_ascii_uppercase() || ch.is_ascii_digit());
+                if !valid {
+                    issues.push(CapabilityIssue::error(
+                        Some(id),
+                        format!("configuration key '{key}' must use UPPER_SNAKE_CASE"),
+                    ));
+                }
+                if !config_keys.insert(key) {
+                    issues.push(CapabilityIssue::error(
+                        Some(id),
+                        format!("configuration key '{key}' is duplicated"),
+                    ));
+                }
+            }
         }
+        detect_dependency_cycles(&self.capabilities, &mut issues);
         issues
     }
 
-    /// Resolve capabilities available at `version`, optionally filtered by tags.
+    /// Resolve matching capabilities and their available dependencies at `version`.
     ///
     /// With no tags every available capability is returned. Otherwise a
     /// capability must match at least one tag (by tag or by id).
     pub fn resolve(&self, version: Version, tags: &[String]) -> Vec<&Capability> {
-        let mut resolved: Vec<&Capability> = self
+        let available: std::collections::BTreeMap<&str, &Capability> = self
             .capabilities
             .iter()
             .filter(|capability| capability.available_at(version))
+            .map(|capability| (capability.id.as_str(), capability))
+            .collect();
+        let seeds: Vec<&Capability> = available
+            .values()
+            .copied()
             .filter(|capability| {
                 tags.is_empty() || tags.iter().any(|tag| capability.matches_tag(tag))
             })
             .collect();
+        let mut ids = std::collections::BTreeSet::new();
+        for seed in seeds {
+            let mut closure = std::collections::BTreeSet::new();
+            let mut visiting = std::collections::BTreeSet::new();
+            if resolve_dependencies(seed, &available, &mut closure, &mut visiting) {
+                ids.extend(closure);
+            }
+        }
+        let mut resolved: Vec<&Capability> = ids
+            .iter()
+            .filter_map(|id| available.get(id.as_str()).copied())
+            .collect();
         resolved.sort_by(|left, right| left.id.cmp(&right.id));
         resolved
+    }
+
+    /// Resolve one exact capability id and its dependencies at `version`.
+    pub fn resolve_id(&self, version: Version, id: &str) -> Vec<&Capability> {
+        let available: std::collections::BTreeMap<&str, &Capability> = self
+            .capabilities
+            .iter()
+            .filter(|capability| capability.available_at(version))
+            .map(|capability| (capability.id.as_str(), capability))
+            .collect();
+        let Some(seed) = available.get(id).copied() else {
+            return Vec::new();
+        };
+        let mut closure = std::collections::BTreeSet::new();
+        let mut visiting = std::collections::BTreeSet::new();
+        if !resolve_dependencies(seed, &available, &mut closure, &mut visiting) {
+            return Vec::new();
+        }
+        closure
+            .iter()
+            .filter_map(|dependency| available.get(dependency.as_str()).copied())
+            .collect()
     }
 
     /// Tags requested by `require` that selected no capability at `version`.
@@ -164,113 +237,8 @@ impl CapabilityCatalog {
     }
 }
 
+use self::dependencies::{detect_dependency_cycles, resolve_dependencies};
+
+mod dependencies;
 #[cfg(test)]
-mod tests {
-    #![allow(clippy::expect_used)]
-
-    use super::{CapabilitiesFile, CapabilityCatalog, IssueSeverity, Version};
-
-    fn catalog(toml_text: &str) -> CapabilityCatalog {
-        let file: CapabilitiesFile = toml::from_str(toml_text).expect("valid catalog");
-        CapabilityCatalog::new(file)
-    }
-
-    #[test]
-    fn resolves_by_version_window_and_tag() {
-        let catalog = catalog(
-            r#"
-            [[capabilities]]
-            id = "tenancy"
-            title = "Multi-tenancy"
-            since = "0.1.0"
-            tags = ["tenancy", "security"]
-
-            [[capabilities]]
-            id = "legacy-auth"
-            title = "Legacy auth"
-            since = "0.1.0"
-            until = "0.3.0"
-            tags = ["auth"]
-
-            [[capabilities]]
-            id = "future-queue"
-            title = "Queue"
-            since = "0.5.0"
-            tags = ["messaging"]
-            "#,
-        );
-        let tag = |value: &str| vec![value.to_owned()];
-        assert_eq!(
-            catalog
-                .resolve(Version::parse("0.2.0").expect("version"), &tag("tenancy"))
-                .len(),
-            1
-        );
-        assert_eq!(
-            catalog
-                .resolve(Version::parse("0.3.0").expect("version"), &tag("auth"))
-                .len(),
-            0
-        );
-        assert_eq!(
-            catalog
-                .resolve(Version::parse("0.4.0").expect("version"), &tag("messaging"))
-                .len(),
-            0
-        );
-    }
-
-    #[test]
-    fn planned_capabilities_are_never_resolved() {
-        let catalog = catalog(
-            r#"
-            [[capabilities]]
-            id = "sandbox"
-            title = "Sandbox"
-            status = "planned"
-            since = "0.1.0"
-            tags = ["security"]
-            "#,
-        );
-        assert!(
-            catalog
-                .resolve(Version::parse("9.9.9").expect("version"), &[])
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn validation_reports_duplicates_and_inverted_windows() {
-        let catalog = catalog(
-            r#"
-            [[capabilities]]
-            id = "dup"
-            title = "One"
-            since = "0.2.0"
-            until = "0.1.0"
-            tags = ["a"]
-            crates = ["axvora-core"]
-
-            [[capabilities]]
-            id = "dup"
-            title = "Two"
-            since = "0.1.0"
-            tags = ["b"]
-            crates = ["axvora-core"]
-            "#,
-        );
-        let issues = catalog.validate();
-        assert!(
-            issues
-                .iter()
-                .any(|issue| issue.severity == IssueSeverity::Error
-                    && issue.message.contains("duplicate"))
-        );
-        assert!(
-            issues
-                .iter()
-                .any(|issue| issue.severity == IssueSeverity::Error
-                    && issue.message.contains("greater than since"))
-        );
-    }
-}
+mod tests;

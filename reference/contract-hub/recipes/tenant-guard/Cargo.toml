@@ -9,7 +9,7 @@ edition = "2024"
 unsafe_code = "forbid"
 
 [dependencies]
-{{ capability.tenancy.crate }} = "={{ capability.tenancy.since }}"
+{{ capability.tenancy.crate }} = "={{ capability.tenancy.version }}"
 
 [lints]
 workspace = true
