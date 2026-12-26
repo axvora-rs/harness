@@ -132,6 +132,13 @@ fn compile_in_directory(
             message: "could not write isolated consumer project".into(),
         };
     }
+    // Pin the consumer to the workspace lockfile: a fresh resolution can
+    // select dependency versions absent from an offline cache (CI), which
+    // would fail the check for reasons unrelated to the public imports.
+    let workspace_lock = root.join("Cargo.lock");
+    if workspace_lock.is_file() {
+        let _ = fs::copy(&workspace_lock, directory.join("Cargo.lock"));
+    }
     let target_dir = root.join("target/harness-capability-consumers");
     let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
         .arg("check")
