@@ -122,6 +122,8 @@ fn compile_in_directory(
     } else {
         source.push_str("fn main() {}\n");
     }
+    // Import-only consumers exist to prove resolvability, not usage.
+    source.insert_str(0, "#![allow(unused_imports)]\n");
     let source_dir = directory.join("src");
     if fs::create_dir_all(&source_dir).is_err()
         || fs::write(source_dir.join("main.rs"), source).is_err()
