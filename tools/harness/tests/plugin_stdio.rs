@@ -166,6 +166,55 @@ fn hanging_plugin_times_out_and_is_killed() {
 }
 
 #[test]
+fn concurrent_plugin_output_queues_apply_backpressure_at_capacity() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let script = tmp.path().join("burst_plugin.py");
+    std::fs::write(
+        &script,
+        "import sys, time\nfor _ in range(40):\n    print('ready', flush=True)\nfor line in sys.stdin:\n    time.sleep(60)\n",
+    )
+    .expect("write burst fixture");
+    let script_path = script.to_str().expect("path is utf-8");
+    let mut plugins = (0..4)
+        .map(|_| {
+            StdioPlugin::spawn(&python3(), &[script_path], None, Duration::from_secs(5))
+                .expect("burst plugin spawns")
+        })
+        .collect::<Vec<_>>();
+
+    for plugin in &mut plugins {
+        for _ in 0..40 {
+            assert_eq!(plugin.next_line(), Ok("ready".to_owned()));
+        }
+    }
+    for plugin in plugins {
+        plugin.shutdown();
+    }
+}
+
+#[test]
+fn oversized_plugin_line_is_rejected_and_killed() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let script = tmp.path().join("oversized_plugin.py");
+    std::fs::write(
+        &script,
+        "import sys\nsys.stdout.write('x' * (1024 * 1024 + 1) + '\\n')\nsys.stdout.flush()\nfor line in sys.stdin:\n    pass\n",
+    )
+    .expect("write oversized fixture");
+    let mut plugin = StdioPlugin::spawn(
+        &python3(),
+        &[script.to_str().expect("path is utf-8")],
+        None,
+        Duration::from_secs(5),
+    )
+    .expect("oversized plugin spawns");
+
+    assert_eq!(plugin.next_line(), Err(PluginError::OutputTooLarge));
+    // The receive error path terminates and reaps the desynchronized child.
+    plugin.shutdown();
+}
+
+#[test]
 fn garbage_reply_is_a_malformed_response() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let script = tmp.path().join("garbage_plugin.py");

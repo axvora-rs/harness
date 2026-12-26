@@ -11,10 +11,10 @@
 //! [`crate::contracts`]; the same request/response lines can be carried by
 //! other transports later without changing contract semantics.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -22,6 +22,9 @@ use serde_json::Value;
 use crate::contracts::{Capability, CapabilityManifest, NEGOTIATE_METHOD};
 use crate::plugin_policy::{PluginPolicy, PolicyDenial};
 use crate::sandbox::{SandboxError, SandboxPolicy};
+
+mod line_reader;
+mod plugin_slots;
 
 /// Failure of a stdio plugin interaction. Messages never contain request
 /// payloads, credentials, or plugin output beyond a JSON-RPC error code.
@@ -39,6 +42,10 @@ pub enum PluginError {
     Timeout,
     /// The plugin closed its stdout (exited or crashed).
     Closed,
+    /// The plugin emitted a response line larger than the configured protocol limit.
+    OutputTooLarge,
+    /// The process-wide active plugin limit has been reached.
+    ConcurrencyLimit,
     /// The plugin replied with a line that is not a matching JSON-RPC response.
     MalformedResponse,
     /// The plugin rejected the request with this JSON-RPC error code.
@@ -54,6 +61,8 @@ impl std::fmt::Display for PluginError {
             Self::Io => write!(formatter, "plugin stdio operation failed"),
             Self::Timeout => write!(formatter, "plugin did not respond within the timeout"),
             Self::Closed => write!(formatter, "plugin closed its output stream"),
+            Self::OutputTooLarge => write!(formatter, "plugin response exceeded the line limit"),
+            Self::ConcurrencyLimit => write!(formatter, "active plugin process limit reached"),
             Self::MalformedResponse => {
                 write!(formatter, "plugin returned a malformed response")
             }
@@ -70,8 +79,9 @@ impl std::error::Error for PluginError {}
 pub struct StdioPlugin {
     child: Child,
     stdin: Option<ChildStdin>,
-    lines: Receiver<String>,
+    lines: Receiver<Result<String, PluginError>>,
     timeout: Duration,
+    _permit: plugin_slots::PluginPermit<'static>,
     /// Files owned by the spawn (e.g. sandbox-exec profile), removed on
     /// reap — never before, since the wrapper may still need to read them.
     cleanup_files: Vec<std::path::PathBuf>,
@@ -225,20 +235,36 @@ impl StdioPlugin {
         timeout: Duration,
         cleanup_files: Vec<std::path::PathBuf>,
     ) -> Result<Self, PluginError> {
+        let permit = plugin_slots::PROCESS_SLOTS
+            .acquire()
+            .ok_or(PluginError::ConcurrencyLimit)?;
         let mut child = command.spawn().map_err(|_| PluginError::Spawn)?;
         let stdin = child.stdin.take();
         let stdout = child.stdout.take().ok_or(PluginError::Spawn)?;
-        let (sender, lines) = channel::<String>();
+        let (sender, lines) =
+            sync_channel::<Result<String, PluginError>>(line_reader::MAX_QUEUED_PLUGIN_LINES);
         std::thread::spawn(move || {
-            let reader = BufReader::new(stdout);
-            for line in reader.lines() {
-                match line {
-                    Ok(line) => {
-                        if sender.send(line).is_err() {
+            let mut reader = BufReader::new(stdout);
+            loop {
+                match line_reader::read_line(&mut reader, line_reader::MAX_PLUGIN_LINE_BYTES) {
+                    Ok(Some(line)) => {
+                        if sender.send(Ok(line)).is_err() {
                             break;
                         }
                     }
-                    Err(_) => break,
+                    Ok(None) => break,
+                    Err(line_reader::LineReadError::TooLarge) => {
+                        let _ = sender.send(Err(PluginError::OutputTooLarge));
+                        break;
+                    }
+                    Err(line_reader::LineReadError::InvalidUtf8) => {
+                        let _ = sender.send(Err(PluginError::MalformedResponse));
+                        break;
+                    }
+                    Err(line_reader::LineReadError::Io) => {
+                        let _ = sender.send(Err(PluginError::Io));
+                        break;
+                    }
                 }
             }
         });
@@ -247,6 +273,7 @@ impl StdioPlugin {
             stdin,
             lines,
             timeout,
+            _permit: permit,
             cleanup_files,
         })
     }
@@ -265,11 +292,7 @@ impl StdioPlugin {
     /// Read the next raw line from the plugin (e.g. notifications or a
     /// response after `notify`), with the configured timeout.
     pub fn next_line(&mut self) -> Result<String, PluginError> {
-        match self.lines.recv_timeout(self.timeout) {
-            Ok(line) => Ok(line),
-            Err(RecvTimeoutError::Timeout) => Err(PluginError::Timeout),
-            Err(RecvTimeoutError::Disconnected) => Err(PluginError::Closed),
-        }
+        self.receive_line()
     }
 
     /// Send one raw JSON-RPC request line and return the raw response line.
@@ -280,11 +303,19 @@ impl StdioPlugin {
             .and_then(|()| stdin.write_all(b"\n"))
             .and_then(|()| stdin.flush())
             .map_err(|_| PluginError::Io)?;
-        match self.lines.recv_timeout(self.timeout) {
-            Ok(line) => Ok(line),
+        self.receive_line()
+    }
+
+    fn receive_line(&mut self) -> Result<String, PluginError> {
+        let result = match self.lines.recv_timeout(self.timeout) {
+            Ok(result) => result,
             Err(RecvTimeoutError::Timeout) => Err(PluginError::Timeout),
             Err(RecvTimeoutError::Disconnected) => Err(PluginError::Closed),
+        };
+        if result.is_err() {
+            self.kill_and_reap();
         }
+        result
     }
 
     /// Negotiate capabilities with the plugin via `axvora.negotiate`.
@@ -308,14 +339,7 @@ impl StdioPlugin {
                 "required": required,
             }
         });
-        let response_line = match self.request(&request.to_string()) {
-            Ok(line) => line,
-            Err(error) => {
-                // Transport failure: never reuse a desynchronized stream.
-                self.kill_and_reap();
-                return Err(error);
-            }
-        };
+        let response_line = self.request(&request.to_string())?;
         let response: Value =
             serde_json::from_str(&response_line).map_err(|_| PluginError::MalformedResponse)?;
         if response.get("id").and_then(Value::as_u64) != Some(id) {

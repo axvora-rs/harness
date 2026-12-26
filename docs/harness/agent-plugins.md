@@ -73,9 +73,15 @@ Harness tools:
 | `axvora_handoff` | Rendered session handoff |
 | `axvora_eco_*` | Existing ecosystem collaboration tools |
 
-Every message line is bounded to 1 MiB. Malformed and oversized lines get an
-in-band parse error and do not stop the stream; notifications are never
-answered; tool failures are `isError` results, never server exits.
+Inbound server message lines are bounded to 1 MiB. Malformed and oversized
+requests get an in-band parse error and do not stop the stream; notifications
+are never answered; tool failures are `isError` results, never server exits.
+
+For outbound stdio subprocess plugins, stdout lines are capped at 1 MiB and
+each process queues at most 16 responses. A process-wide limit admits at most
+16 active plugins, bounding queued and in-flight response data to about 272
+MiB. Reaching the process limit rejects the new spawn. Malformed or oversized
+plugin output terminates and reaps that plugin.
 
 ### Tool surface audit (30 tools)
 
