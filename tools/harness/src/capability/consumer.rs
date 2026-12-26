@@ -242,7 +242,8 @@ mod tests {
             "axvora-harness".to_owned(),
             vec!["capability::Version".to_owned()],
         )]);
-        assert!(compile_imports(&root, &public, &features, &packages).success);
+        let public_result = compile_imports(&root, &public, &features, &packages);
+        assert!(public_result.success, "{}", public_result.message);
 
         let private = BTreeMap::from([(
             "axvora-harness".to_owned(),
